@@ -24,8 +24,8 @@ const state = {
   paletteItems: [],
   paletteIndex: 0,
   explore: { datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', chartType: 'area', selectedSeries: null },
-  worldGroup: 'all', worldQuery: '', worldLimit: 24,
-  compareIds: ['price-eggs', 'wage-ahe', 'us-cpi-yoy'], compareCat: 'all', compareQuery: ''
+  worldGroup: 'all', worldTheme: 'all', worldFreq: 'all', worldQuery: '', worldLimit: 48,
+  compareIds: ['price-eggs', 'price-coffee', 'price-gasoline', 'wage-ahe', 'us-cpi-yoy', 'us-unemployment'], compareCat: 'all', compareQuery: ''
 };
 
 function loadWatch() {
@@ -536,28 +536,62 @@ function indicatorMultiSVG(ind,height=200){
  if(series.length<2){const sr=ind.series?.[0];if(!sr)return '';return '<div class="chart-box">'+lineChartSVG(sr.points.map(p=>[String(p[0]),Number(p[1])]),{height:height-20,yFormat:(v)=>fmtVal(v)})+'</div>';}
  return '<div class="chart-box">'+multiLineChartSVG(series,{height,showArea:false,yFormat:(v)=>fmtVal(v)})+'</div>';
 }
+const WORLD_THEMES = [
+ ['all','全部',''],['prices','通胀与物价','price|cpi|inflation|deflat|food|commodity|crude|gasoline|oil|natural-gas|bread|milk|coffee|eggs|banana'],
+ ['work','工资与工时','wage|work|labor|labour|unemploy|employ|hours|participation|payroll|claims|income|savings'],
+ ['people','人口与寿命','population|life-expect|mortality|fertility|age|dependency|birth|death|migration|urban|rural|density'],
+ ['health','健康与医疗','health|hospital|doctor|physician|immun|stunting|out-of-pocket|disease|maternal|infant|sanitation|water'],
+ ['food','食品与农业','food|agricult|cereal|crop|land|fertil|irrigat|undernourish|calor|nutri|fish|forestry'],
+ ['energy','能源与电力','energy|electric|renewable|power|oil|gas|coal|fuel|consumption-per-capita'],
+ ['climate','环境与气候','co2|carbon|emission|forest|water|protected|temperature|climate|pollution|pm25|freshwater|ghg|greenhouse|nasa|noaa'],
+ ['trade','贸易与产业','export|import|trade|manufactur|industry|industr|services|value-added|investment|capital|gdp|consumption|saving|current-account|debt|tax|revenue|tariff'],
+ ['finance','金融与市场','vix|yield|rate|spread|index|nasdaq|stock|credit|exchange|dollar|sofr|eurusd|gold|silver|copper|mortgage|claims|sentiment|fear|greed|market-cap|stocks-turnover|domestic-credit|lending'],
+ ['tech','科技与教育','internet|mobile|patent|research|rd|educat|school|literacy|enrollment|teacher|tertiary|broadband|technology|high-tech'],
+ ['resources','资源与矿产','copper|gold|silver|crude|oil|natural-gas|coal|resource|rents|mineral|electricity-consumption|energy-imports|fertilizer|arable'],
+ ['world','世界与对比','gdp|population|life-expectancy|co2-per-capita|electricity-access|internet-users|urbanization|forest-area|renewable|gender|gini|poverty']
+].map(([key,label,re])=>[key,label,re?new RegExp(re,'i'):null]);
 function viewWorld(){
- return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界切片</h1><p class="page-sub">'+state.macro.indicators.length+' 项指标按领域分类，每一项都是可交互的多国走势图；选择分类、搜索关键词，点开任意图卡查看区间、方法与来源。</p></div><div class="page-head-right"><span class="pill pill-data" id="worldCount"></span></div></div><div class="toolbar"><div class="chip-row" id="worldChips">'+GROUP_CHOICES.map(([g,label])=>'<button class="chip '+(state.worldGroup===g?'active':'')+'" type="button" data-wgroup="'+g+'">'+label+'</button>').join('')+'</div><input class="input input-search" id="worldSearch" type="search" placeholder="搜索指标名称、代码或来源…" value="'+esc(state.worldQuery)+'" /></div><div class="ind-grid" id="worldGrid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div><div style="text-align:center;margin-top:16px"><button class="btn" id="worldMore" type="button">显示更多主题</button></div>';
+ const sourceCount=new Set(state.macro.indicators.map(x=>x.sourceId||x.sourceZh||'')).size;
+ return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界切片</h1><p class="page-sub">'+state.macro.indicators.length+' 项真实指标按 '+WORLD_THEMES.length+' 个主题、7 个领域、20 个来源组织；每一项都是可交互的多国走势图，支持主题、领域、频率与关键词多重筛选，点开任意图卡查看区间、方法与来源。</p></div><div class="page-head-right"><span class="pill pill-data" id="worldCount"></span></div></div><div class="card" style="margin-bottom:12px"><div class="chip-row" id="worldThemeChips" style="margin-bottom:10px">'+WORLD_THEMES.map(([k,l])=>'<button class="chip '+(state.worldTheme===k?'active':'')+'" type="button" data-wtheme="'+k+'">'+l+'</button>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="worldGroupSel" class="select"><option value="all">全部领域</option>'+GROUP_CHOICES.slice(1).map(([g,l])=>'<option value="'+g+'" '+(state.worldGroup===g?'selected':'')+'>'+l+'</option>').join('')+'</select><select id="worldFreqSel" class="select"><option value="all">全部频率</option><option value="daily" '+(state.worldFreq==='daily'?'selected':'')+'>日度</option><option value="weekly" '+(state.worldFreq==='weekly'?'selected':'')+'>周度</option><option value="monthly" '+(state.worldFreq==='monthly'?'selected':'')+'>月度</option><option value="annual" '+(state.worldFreq==='annual'?'selected':'')+'>年度</option></select><input class="input input-search" id="worldSearch" type="search" placeholder="搜索 302 项指标名称、代码或来源…" value="'+esc(state.worldQuery)+'" style="max-width:300px" /><button class="btn" id="worldRandom" type="button">随机看一张 ✦</button></div></div><div class="ind-grid" id="worldGrid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div><div style="text-align:center;margin-top:16px"><button class="btn" id="worldMore" type="button">显示更多主题</button></div>';
+}
+function worldFiltered(){
+ const q=state.worldQuery.trim().toLowerCase();
+ const theme=(WORLD_THEMES.find(t=>t[0]===state.worldTheme)||WORLD_THEMES[0])[2];
+ return state.macro.indicators.filter(ind=>{
+  if(state.worldGroup!=='all'&&ind.group!==state.worldGroup)return false;
+  if(state.worldFreq!=='all'&&ind.frequency!==state.worldFreq)return false;
+  if(q&&!((ind.titleZh+' '+(ind.titleEn||'')+' '+(ind.sourceZh||'')+' '+ind.id).toLowerCase().includes(q)))return false;
+  if(theme){ const hay=(ind.titleZh+' '+(ind.titleEn||'')+' '+ind.id).toLowerCase(); if(!theme.test(hay))return false; }
+  return true;
+ });
 }
 function renderWorldGrid(){
- const grid=$('#worldGrid'); if(!grid)return; const q=state.worldQuery.trim().toLowerCase();
- const list=state.macro.indicators.filter(ind=>{ if(state.worldGroup!=='all'&&ind.group!==state.worldGroup)return false; if(!q)return true; return (ind.titleZh+' '+(ind.titleEn||'')+' '+(ind.sourceZh||'')+' '+ind.id).toLowerCase().includes(q); });
- const shown=list.slice(0,state.worldLimit);
- grid.innerHTML=shown.map(ind=>'<div class="card" style="margin-bottom:0;cursor:pointer" data-open-ind="'+esc(ind.id)+'"><div class="card-title"><span>'+esc(ind.titleZh)+'</span><span class="tag muted">'+esc(groupLabel(ind.group))+'</span></div>'+indicatorMultiSVG(ind,180)+'<div class="muted" style="font-size:11px;margin-top:6px">'+esc(ind.unitZh||'')+' · '+(ind.series?.length||0)+' 条序列 · 点击看图与来源</div></div>').join('');
+ const grid=$('#worldGrid'); if(!grid)return; const list=worldFiltered(); const shown=list.slice(0,state.worldLimit);
+ grid.innerHTML=shown.map(ind=>'<div class="card" style="margin-bottom:0;cursor:pointer" data-open-ind="'+esc(ind.id)+'"><div class="card-title"><span>'+esc(ind.titleZh)+'</span><span class="tag muted">'+esc(groupLabel(ind.group))+' · '+esc(ind.frequency||'annual')+'</span></div>'+indicatorMultiSVG(ind,180)+'<div class="muted" style="font-size:11px;margin-top:6px">'+esc(ind.unitZh||'')+' · '+(ind.series?.length||0)+' 条序列 · 点击看图与来源</div></div>').join('');
  bindGlobalOpeners(grid);
- const c=$('#worldCount'); if(c)c.textContent=list.length+' / '+state.macro.indicators.length+' 项';
+ const c=$('#worldCount'); if(c)c.textContent='已显示 '+shown.length+' / 筛选 '+list.length+' / 共 '+state.macro.indicators.length+' 项';
  const more=$('#worldMore'); if(more){ more.style.display=list.length>state.worldLimit?'inline-flex':'none'; more.textContent='显示更多（已显示 '+shown.length+' / '+list.length+'）'; }
 }
 function bindWorld(){
  renderWorldGrid();
- $$('#worldChips .chip').forEach(c=>c.addEventListener('click',()=>{ state.worldGroup=c.dataset.wgroup; state.worldLimit=24; $$('#worldChips .chip').forEach(x=>x.classList.toggle('active',x===c)); renderWorldGrid(); }));
- const inp=$('#worldSearch'); if(inp)inp.addEventListener('input',()=>{ state.worldQuery=inp.value; state.worldLimit=24; renderWorldGrid(); });
- $('#worldMore')?.addEventListener('click',()=>{ state.worldLimit+=24; renderWorldGrid(); });
+ $$('#worldThemeChips .chip').forEach(c=>c.addEventListener('click',()=>{ state.worldTheme=c.dataset.wtheme; state.worldLimit=48; $$('#worldThemeChips .chip').forEach(x=>x.classList.toggle('active',x===c)); renderWorldGrid(); }));
+ $('#worldGroupSel')?.addEventListener('change',()=>{ state.worldGroup=$('#worldGroupSel').value; state.worldLimit=48; renderWorldGrid(); });
+ $('#worldFreqSel')?.addEventListener('change',()=>{ state.worldFreq=$('#worldFreqSel').value; state.worldLimit=48; renderWorldGrid(); });
+ const inp=$('#worldSearch'); if(inp)inp.addEventListener('input',()=>{ state.worldQuery=inp.value; state.worldLimit=48; renderWorldGrid(); });
+ $('#worldMore')?.addEventListener('click',()=>{ state.worldLimit+=48; renderWorldGrid(); });
+ $('#worldRandom')?.addEventListener('click',()=>{ const list=worldFiltered(); if(!list.length)return; const ind=list[Math.floor(Math.random()*list.length)]; openIndicator(ind.id); });
 }
+const COMPARE_PRESETS = [
+ ['price-basket','日常生活价格 6 项',['price-eggs','price-coffee','price-milk','price-gasoline','price-bread','price-bananas']],
+ ['wage-inflation','工资与通胀 6 项',['wage-ahe','us-cpi-yoy','us-unemployment','fed-funds','us-10y','us-sentiment']],
+ ['world-development','世界发展 6 项',['life-expectancy','gdp-per-capita','co2-per-capita','electricity-access','internet-users','urbanization']],
+ ['energy-climate','能源与气候 6 项',['renewable-energy','co2-per-capita','forest-area','energy-use-per-capita','co2-mauna-loa-monthly','nasa-temperature-anomaly']],
+ ['market-risk','市场与风险 6 项',['vix','hy-spread','t10y2y','nasdaq-composite','usdcny','gold-silver']]
+];
 function viewPairing(){
- return '<div class="page-head"><div><div class="eyebrow">Multi-Topic Comparison</div><h1 class="page-title">多主题对比</h1><p class="page-sub">按分类挑选多个主题（最多 10 项）同时放进一张归一化图：首年=100，直接看谁涨得快、谁在背离。先选分类，再按住 Ctrl / ⌘ 多选或双击单项加入。</p></div></div><div class="card" style="margin-bottom:12px"><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:10px"><label class="muted">分类 <select id="compareCat" class="select">'+GROUP_CHOICES.map(([g,l])=>'<option value="'+g+'" '+(state.compareCat===g?'selected':'')+'>'+l+'</option>').join('')+'</select></label><input class="input input-search" id="compareSearch" type="search" placeholder="搜索主题名称…" value="'+esc(state.compareQuery)+'" style="max-width:260px" /><button class="btn" id="compareAdd" type="button">加入对比 →</button><button class="btn" id="compareClear" type="button">清空</button></div><select id="compareTopics" class="select" multiple size="10" style="width:100%;min-height:210px"></select><div class="muted" style="font-size:11px;margin-top:6px">提示：Ctrl / ⌘ 多选后点“加入对比”，或直接双击某个主题加入；下方标签点 × 可移除。</div></div><div id="compareSelected" class="chip-row" style="margin-bottom:10px"></div><div id="compareOut"></div>';
+ return '<div class="page-head"><div><div class="eyebrow">Multi-Topic Comparison</div><h1 class="page-title">多主题对比</h1><p class="page-sub">按分类挑选多个主题（最多 10 项）同时叠加在一张归一化图里：首年=100，直接看谁涨得快、谁在背离。可先用下方“主题组合”一键带入 6 条线，再自由增删。</p></div></div><div class="card" style="margin-bottom:12px"><div class="chip-row" id="comparePresets" style="margin-bottom:10px">'+COMPARE_PRESETS.map(([k,l])=>'<button class="chip" type="button" data-cpreset="'+k+'">'+l+'</button>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:10px"><label class="muted">分类 <select id="compareCat" class="select">'+GROUP_CHOICES.map(([g,l])=>'<option value="'+g+'" '+(state.compareCat===g?'selected':'')+'>'+l+'</option>').join('')+'</select></label><input class="input input-search" id="compareSearch" type="search" placeholder="搜索主题名称…" value="'+esc(state.compareQuery)+'" style="max-width:260px" /><button class="btn" id="compareAdd" type="button">加入对比 →</button><button class="btn" id="compareClear" type="button">清空</button></div><select id="compareTopics" class="select" multiple size="10" style="width:100%;min-height:210px"></select><div class="muted" style="font-size:11px;margin-top:6px">提示：Ctrl / ⌘ 多选后点“加入对比”，或直接双击某个主题加入；下方标签点 × 可移除。</div></div><div id="compareSelected" class="chip-row" style="margin-bottom:10px"></div><div id="compareOut"></div>';
 }
-function multiTopicChartSVG(ids, height=300){
+function multiTopicChartSVG(ids, height=340){
  const inds=ids.map(id=>state.macro.indicators.find(x=>x.id===id)).filter(Boolean); if(inds.length<2)return '';
  const maps=inds.map(annualSeries); let years=Object.keys(maps[0]).sort(); for(let i=1;i<maps.length;i++){ const set=new Set(Object.keys(maps[i])); years=years.filter(y=>set.has(y)); }
  if(years.length<2)return '<div class="notice">共同年份不足 2 年，换几个主题或检查频率差异。</div>';
@@ -575,16 +609,17 @@ function bindPairing(){
  };
  const renderSelected=()=>{
   const box=$('#compareSelected'); if(!box)return;
-  box.innerHTML=state.compareIds.map(id=>{const ind=state.macro.indicators.find(x=>x.id===id);return ind?'<button class="chip active" type="button" data-rm-topic="'+esc(id)+'">'+esc(ind.titleZh)+' ×</button>':'';}).join('')+(state.compareIds.length?'<span class="muted" style="font-size:11px">'+state.compareIds.length+' / 10 项</span>':'');
+  box.innerHTML=state.compareIds.map(id=>{const ind=state.macro.indicators.find(x=>x.id===id);return ind?'<button class="chip active" type="button" data-rm-topic="'+esc(id)+'">'+esc(ind.titleZh)+' ×</button>':'';}).join('')+'<span class="muted" style="font-size:11px">'+state.compareIds.length+' / 10 项</span>';
   $$('[data-rm-topic]',box).forEach(b=>b.addEventListener('click',()=>{ state.compareIds=state.compareIds.filter(id=>id!==b.dataset.rmTopic); renderSelected(); drawOut(); }));
  };
  const drawOut=()=>{
   const out=$('#compareOut'); if(!out)return; const ids=state.compareIds;
   if(ids.length<2){ out.innerHTML='<div class="notice">至少选择 2 个主题才能生成对比图。</div>'; return; }
   const inds=ids.map(id=>state.macro.indicators.find(x=>x.id===id)).filter(Boolean); const maps=inds.map(annualSeries); let years=Object.keys(maps[0]).sort(); for(let i=1;i<maps.length;i++){const st=new Set(Object.keys(maps[i]));years=years.filter(y=>st.has(y));}
-  out.innerHTML='<div class="card"><div class="card-title"><span>'+esc(ids.length)+' 个主题 · 归一化走势（首年=100）</span><span class="tag muted">'+esc(years.length?years[0]+'–'+years.at(-1):'无共同年份')+' · '+years.length+' 年</span></div>'+multiTopicChartSVG(ids,340)+'<div class="muted" style="font-size:11px;margin-top:6px">所有序列按共同年度对齐并指数化首年=100；仅作探索性比较，相关性不等于因果，不构成投资建议。</div></div>';
+  out.innerHTML='<div class="card"><div class="card-title"><span>'+esc(ids.length)+' 个主题 · 归一化走势（首年=100）</span><span class="tag muted">'+esc(years.length?years[0]+'–'+years.at(-1):'无共同年份')+' · '+years.length+' 年</span></div>'+multiTopicChartSVG(ids,360)+'<div class="muted" style="font-size:11px;margin-top:6px">所有序列按共同年度对齐并指数化首年=100；仅作探索性比较，相关性不等于因果，不构成投资建议。</div></div>';
  };
  const addIds=(ids)=>{ let added=0; for(const id of ids){ if(state.compareIds.includes(id))continue; if(state.compareIds.length>=10){ toast('最多同时对比 10 个主题'); break; } state.compareIds.push(id); added++; } if(added){renderSelected();drawOut();} };
+ $$('#comparePresets [data-cpreset]').forEach(b=>b.addEventListener('click',()=>{ const preset=COMPARE_PRESETS.find(x=>x[0]===b.dataset.cpreset); if(!preset)return; state.compareIds=preset[2].slice(0,10).filter(id=>state.macro.indicators.some(x=>x.id===id)); renderSelected(); drawOut(); $$('#comparePresets [data-cpreset]').forEach(x=>x.classList.toggle('active',x===b)); }));
  catSel?.addEventListener('change',()=>{ state.compareCat=catSel.value; renderTopicList(); });
  $('#compareSearch')?.addEventListener('input',()=>{ state.compareQuery=$('#compareSearch').value; renderTopicList(); });
  $('#compareAdd')?.addEventListener('click',()=>addIds([...listSel.selectedOptions].map(o=>o.value)));
@@ -1243,7 +1278,7 @@ function renderRoute() {
   }
   else if (path === '/world') { html = viewWorld(); after = bindWorld; navKey = 'world'; }
   else if (path === '/pairing') { html = viewPairing(); after = bindPairing; navKey = 'pairing'; }
-  else if (path === '/translator') { html = viewTranslator(); after = bindTranslator; navKey = 'translator'; }
+  
   else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; html = viewValuation(tab); after = () => bindValuation(tab); navKey = 'valuation'; }

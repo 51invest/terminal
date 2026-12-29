@@ -17,7 +17,7 @@ Standalone experimental prototype for a 51invest "Data Curiosity Terminal": data
 - **Colorful cards & palette**: 14-color chart palette in both dark and light themes; cards carry per-dataset accent colors.
 - **Merged snapshots**: old 2026-12-22 series keep their own snapshot id; new 2026-12-29 WDI series are appended without relabeling old data.
 
-- **主题图集**：`#/world` 世界切片（302 项指标按 7 类筛选、搜索、24 项/页加载更多，多国 SVG 走势图卡）；`#/pairing` 多主题对比（分类 + 搜索多选主题，最多 10 项同图归一化比较）；`#/translator` 数字换日常；`#/curiosities` 奇趣图集；所有对照均以 SVG 图卡/走势图呈现，无表格对比。
+- **主题图集**：`#/world` 世界切片（302 项指标按 12 个主题 + 7 个领域 + 频率 + 搜索筛选，48 项/页加载更多，多国 SVG 走势图卡）；`#/pairing` 多主题对比（分类 + 搜索多选主题，最多 10 项同图归一化叠加；5 组 6 项主题组合一键带入）；`#/curiosities` 奇趣图集；所有对照均以 SVG 图卡/走势图呈现，无表格对比。
 
 ## Local preview
 

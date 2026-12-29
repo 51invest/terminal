@@ -13,13 +13,13 @@ Standalone experimental prototype for a 51invest "Research Terminal": macro dash
 ## Local preview
 
 ```powershell
-cd C:\Users\chenhua\Desktop\51invest\core\.scratch\terminal-test
+cd C:\Users\chenhua\Desktop\51invest\core\.scratch\terminal
 python -m http.server 4173
 # open http://localhost:4173/
 ```
 
 ## Test deployment
 
-- Repository: `51invest/terminal-test` (public repo required for GitHub Pages on the free plan; unlisted, noindex/robots-disallow, no analytics, no links from main site).
-- URL: `https://terminal-test.51invest.com/` (custom domain via GitHub Pages; Cloudflare wildcard DNS already points `*.51invest.com` to GitHub Pages).
+- Repository: `51invest/terminal` (public repo required for GitHub Pages on the free plan; unlisted, noindex/robots-disallow, no analytics, no links from main site).
+- URL: `https://terminal.51invest.com/` (custom domain via GitHub Pages; Cloudflare wildcard DNS already points `*.51invest.com` to GitHub Pages).
 - Data caveats: macro values are a static 2026-12-22 snapshot; SEC annual figures are selected from 10-K XBRL facts with the company's primary revenue tag, not split-adjusted or restated. See the in-app "数据与来源" page.

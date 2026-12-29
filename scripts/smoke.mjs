@@ -58,6 +58,14 @@ console.log('AAPL title', await page.locator('.company-title-row h1').innerText(
 console.log('AAPL kpis', await page.locator('.kpi-value').allInnerTexts());
 await page.screenshot({ path: path.join(out, '05-company-aapl.png'), fullPage: true });
 
+await page.goto(base + '#/compare?a=AAPL&b=MSFT&metric=revenue', { waitUntil: 'networkidle' });
+await page.waitForSelector('#compareChart svg');
+console.log('compare title', await page.locator('.card-title').first().innerText(), 'rows', await page.locator('#compareTable tbody tr').count(), 'index base', await page.locator('#compareTable tbody tr').first().locator('td').nth(2).innerText());
+await page.selectOption('#compareMetric', 'netIncome');
+await page.waitForTimeout(200);
+console.log('compare metric', await page.locator('#compareMetric').inputValue(), 'hash', await page.evaluate(() => location.hash));
+await page.screenshot({ path: path.join(out, '05b-compare.png'), fullPage: true });
+
 await page.goto(base + '#/valuation?ticker=AAPL', { waitUntil: 'networkidle' });
 await page.waitForSelector('#dcfResult .big-result');
 const v1 = await page.locator('#dcfResult .big-result').innerText();

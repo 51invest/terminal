@@ -638,6 +638,52 @@ function formLabel(form) {
   const map = { '10-K': '年度报告（10-K）', '10-K/A': '年度报告修订（10-K/A）', '10-Q': '季度报告（10-Q）', '8-K': '重大事项公告（8-K）', '8-K/A': '重大事项修订（8-K/A）', 'DEF 14A': '股东大会委托书（DEF 14A）', '20-F': '外国发行人年报（20-F）', 'S-1': '注册说明书（S-1）' };
   return map[form] || form;
 }
+function viewCompare(params) {
+  const companies = state.companies.companies;
+  const a = (params.get('a') || 'AAPL').toUpperCase();
+  const b = (params.get('b') || 'MSFT').toUpperCase();
+  const metric = ['revenue', 'netIncome', 'operatingIncome'].includes(params.get('metric')) ? params.get('metric') : 'revenue';
+  const label = { revenue: '营业收入', netIncome: '净利润', operatingIncome: '营业利润' }[metric];
+  const opts = (sel) => companies.map((c) => `<option value="${esc(c.ticker)}" ${c.ticker === sel ? 'selected' : ''}>${esc(c.ticker)} · ${esc(c.name)}</option>`).join('');
+  return `<div class="page-head"><div><div class="eyebrow">Company comparison</div><h1 class="page-title">公司对比与归一化</h1><p class="page-sub">选择两家公司和一个财务指标，把最早共同财年归一为 100，比较长期走势；同时列出原始值、同比与年复合增速（CAGR）。数值均来自 SEC 10-K XBRL 年报。</p></div><div class="page-head-right"><a class="btn" href="#/companies">← 返回公司列表</a></div></div>
+  <div class="card" style="margin-bottom:14px"><div class="explore-tools" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <label class="muted">公司 A <select id="compareA" class="select">${opts(a)}</select></label>
+    <label class="muted">公司 B <select id="compareB" class="select">${opts(b)}</select></label>
+    <label class="muted">指标 <select id="compareMetric" class="select"><option value="revenue" ${metric === 'revenue' ? 'selected' : ''}>营业收入</option><option value="netIncome" ${metric === 'netIncome' ? 'selected' : ''}>净利润</option><option value="operatingIncome" ${metric === 'operatingIncome' ? 'selected' : ''}>营业利润</option></select></label>
+    <span class="tag muted">归一化：最早共同财年 = 100</span>
+  </div></div>
+  <div class="card"><div class="card-title"><span>${esc(a)} vs ${esc(b)} · ${esc(label)}（归一化）</span><span class="tag muted">index, first common FY = 100</span></div><div id="compareChart"></div></div>
+  <div id="compareStats" class="grid grid-kpi" style="margin-top:14px"></div>
+  <div id="compareTable" class="table-wrap" style="margin-top:14px"></div>
+  <div class="notice" style="margin-top:12px"><strong>读法与边界：</strong>两家公司财年截止日可能不同，这里按财年结束年份对齐；归一化只比较增速形状，不代表同期股价或回报。金融类公司的营业利润口径可能不适用；所有数字以 SEC 原文为准，不构成投资建议。</div>`;
+}
+function bindCompare(params) {
+  const draw = () => {
+    const a = state.companies.companies.find((x) => x.ticker === ($('#compareA')?.value || 'AAPL').toUpperCase());
+    const b = state.companies.companies.find((x) => x.ticker === ($('#compareB')?.value || 'MSFT').toUpperCase());
+    const metric = $('#compareMetric')?.value || 'revenue';
+    if (!a || !b) return;
+    const mapA = new Map(a.annual.map((y) => [y.end.slice(0, 4), y[metric]]).filter(([, v]) => v != null));
+    const mapB = new Map(b.annual.map((y) => [y.end.slice(0, 4), y[metric]]).filter(([, v]) => v != null));
+    const years = [...new Set([...mapA.keys(), ...mapB.keys()])].sort();
+    const common = years.filter((y) => mapA.has(y) && mapB.has(y));
+    if (common.length < 2) { $('#compareChart').innerHTML = '<div class="muted">共同财年不足 2 年，无法归一化</div>'; $('#compareStats').innerHTML = ''; $('#compareTable').innerHTML = ''; return; }
+    const base = common[0];
+    const seriesA = common.map((y) => [y, mapA.get(y) / mapA.get(base) * 100]);
+    const seriesB = common.map((y) => [y, mapB.get(y) / mapB.get(base) * 100]);
+    $('#compareChart').innerHTML = multiLineChartSVG([{ name: a.ticker, points: seriesA }, { name: b.ticker, points: seriesB }], { type: 'line', showArea: false, yFormat: (v) => fmt(v, 0) });
+    const cagr = (m, baseVal, lastVal) => { const n = common.length - 1; return n > 0 && baseVal > 0 && lastVal > 0 ? (Math.pow(lastVal / baseVal, 1 / n) - 1) * 100 : null; };
+    const last = common[common.length - 1];
+    const card = (c, m) => `<div class="card kpi"><div class="kpi-label">${esc(c.ticker)} · ${esc(c.name)}</div><div class="kpi-value">${esc(fmtBig(m.get(last)))}</div><div class="kpi-sub">FY${esc(last)} · 归一化 ${esc(fmt(m.get(last) / m.get(base) * 100, 1))} · CAGR ${cagr(m, m.get(base), m.get(last)) == null ? '—' : fmt(cagr(m, m.get(base), m.get(last)), 1) + '%'}</div></div>`;
+    $('#compareStats').innerHTML = card(a, mapA) + card(b, mapB);
+    const fmtRaw = (v) => v == null ? '—' : fmtBig(v);
+    $('#compareTable').innerHTML = '<table class="data"><thead><tr><th>财年</th><th class="num">' + esc(a.ticker) + ' 原值</th><th class="num">' + esc(a.ticker) + ' 指数</th><th class="num">' + esc(b.ticker) + ' 原值</th><th class="num">' + esc(b.ticker) + ' 指数</th></tr></thead><tbody>' + common.map((y) => '<tr><td class="mono">FY' + esc(y) + '</td><td class="num">' + esc(fmtRaw(mapA.get(y))) + '</td><td class="num">' + esc(fmt(mapA.get(y) / mapA.get(base) * 100, 1)) + '</td><td class="num">' + esc(fmtRaw(mapB.get(y))) + '</td><td class="num">' + esc(fmt(mapB.get(y) / mapB.get(base) * 100, 1)) + '</td></tr>').join('') + '</tbody></table>';
+  };
+  const sync = () => { const q = new URLSearchParams({ a: $('#compareA').value, b: $('#compareB').value, metric: $('#compareMetric').value }); history.replaceState(null, '', '#/compare?' + q.toString()); draw(); };
+  ['#compareA', '#compareB', '#compareMetric'].forEach((id) => $(id)?.addEventListener('change', sync));
+  draw();
+}
+
 function viewCompany(ticker) {
   const c = state.companies.companies.find((x) => x.ticker === ticker);
   if (!c) return `<div class="page-head"><div><h1 class="page-title">未找到公司</h1><p class="page-sub">没有 ${esc(ticker)} 的数据。</p></div></div>`;
@@ -1332,6 +1378,7 @@ function renderRoute() {
   }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/companies') { html = viewCompanies(); after = bindCompanies; }
+  else if (path === '/compare') { html = viewCompare(params); after = () => bindCompare(params); navKey = 'companies'; }
   else if (path.startsWith('/company/')) { const t = decodeURIComponent(path.slice('/company/'.length)).toUpperCase(); html = viewCompany(t); after = () => bindCompany(t); navKey = 'companies'; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; const ticker = params.get('ticker') || ''; html = viewValuation(ticker, tab); after = () => bindValuation(tab); navKey = 'valuation'; }
   else if (path === '/portfolio') { html = renderPortfolioView(); after = bindPortfolio; navKey = 'portfolio'; }
@@ -1386,6 +1433,7 @@ function buildPaletteIndex() {
   items.push({ kind: '工具', label: 'DCF 估值计算器', sub: '估值', action: () => { closeModals(); location.hash = '#/valuation'; } });
   items.push({ kind: '工具', label: '债券计算器', sub: '固定收益', action: () => { closeModals(); location.hash = '#/valuation?tab=bond'; } });
   items.push({ kind: '工具', label: '组合风险实验室', sub: 'Portfolio', action: () => { closeModals(); location.hash = '#/portfolio'; } });
+  items.push({ kind: '工具', label: '公司对比与归一化', sub: 'Compare', action: () => { closeModals(); location.hash = '#/compare'; } });
   items.push({ kind: '页面', label: '数据与来源', sub: 'Provenance', action: () => { closeModals(); location.hash = '#/sources'; } });
   return items;
 }

@@ -515,6 +515,32 @@ function indCardHTML(ind, colorIndex = 0) {
   </div>`;
 }
 
+const annualSeries=(ind)=>{const m=new Map();for(const [d,v] of (ind.series?.[0]?.points||[])){const y=String(d).slice(0,4);if(!m.has(y))m.set(y,[]);m.get(y).push(Number(v));}const o={};for(const [y,a] of m)o[y]=a.reduce((x,z)=>x+z,0)/a.length;return o;};
+const corrCalc=(a,b)=>{const n=a.length;if(n<5)return null;const ma=a.reduce((x,z)=>x+z,0)/n,mb=b.reduce((x,z)=>x+z,0)/n;let num=0,da=0,db=0;for(let i=0;i<n;i++){const x=a[i]-ma,y=b[i]-mb;num+=x*y;da+=x*x;db+=y*y;}return da>0&&db>0?Math.round(num/Math.sqrt(da*db)*100)/100:null;};
+function viewWorld(){
+ const keys=[['world','世界'],['china','中国'],['india','印度'],['usa','美国'],['eu','欧盟']];
+ const ids=['life-expectancy','gdp-per-capita','co2-per-capita','electricity-access','internet-users','renewable-energy','forest-area','urbanization','price-eggs','work-minutes-eggs'];
+ const rows=ids.map(id=>{const ind=state.macro.indicators.find(x=>x.id===id);if(!ind)return '';const cells=keys.map(([k,n])=>{const s=ind.series.find(x=>x.key===k)||(k==='world'||k==='usa'?ind.series.find(x=>x.key===k)||ind.series[0]:null);const last=s?.points?.at(-1);return '<td class="num">'+esc(last?fmtVal(last[1]):'—')+'</td>';}).join('');return '<tr><td>'+esc(ind.titleZh)+' <span class="muted">'+esc(ind.unitZh)+'</span></td>'+cells+'</tr>';}).join('');
+ return '<div class="page-head"><div><div class="eyebrow">World Slice</div><h1 class="page-title">世界切片</h1><p class="page-sub">把同一指标放在世界、中国、印度、美国与欧盟并排比较；数值取各序列最新观察值，点击指标卡可看历史走势。</p></div></div><div class="table-wrap"><table class="data"><thead><tr><th>指标</th><th class="num">世界</th><th class="num">中国</th><th class="num">印度</th><th class="num">美国</th><th class="num">欧盟</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function viewPairing(){
+ const opts=state.macro.indicators.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.titleZh)+'</option>').join('');
+ return '<div class="page-head"><div><div class="eyebrow">Pairing Lab</div><h1 class="page-title">配对实验室</h1><p class="page-sub">任选两个指标，按共同年度均值对齐，给出归一化（首个共同年=100）与探索性同期相关；相关不等于因果。</p></div></div><div class="card" style="margin-bottom:12px"><label class="muted">指标 A <select id="pairA" class="select">'+opts+'</select></label> <label class="muted">指标 B <select id="pairB" class="select">'+opts+'</select></label> <button class="btn btn-primary" id="pairRun" type="button">开始配对</button></div><div id="pairOut"></div>';
+}
+function bindPairing(){
+ const aSel=$('#pairA'),bSel=$('#pairB'); if(aSel&&bSel){aSel.value='price-eggs';bSel.value='us-cpi-yoy';}
+ const run=()=>{const a=state.macro.indicators.find(x=>x.id===$('#pairA')?.value),b=state.macro.indicators.find(x=>x.id===$('#pairB')?.value);if(!a||!b)return;const ma=annualSeries(a),mb=annualSeries(b);const years=Object.keys(ma).filter(y=>mb[y]!==undefined).sort();const va=years.map(y=>ma[y]),vb=years.map(y=>mb[y]);const r=corrCalc(va,vb);const baseA=va[0],baseB=vb[0];const rows=years.map((y,i)=>'<tr><td>'+esc(y)+'</td><td class="num">'+esc(fmtVal(va[i]))+'</td><td class="num">'+esc(fmt(baseA?va[i]/baseA*100:0,1))+'</td><td class="num">'+esc(fmtVal(vb[i]))+'</td><td class="num">'+esc(fmt(baseB?vb[i]/baseB*100:0,1))+'</td></tr>').join('');$('#pairOut').innerHTML='<div class="card"><div class="card-title"><span>'+esc(a.titleZh)+' × '+esc(b.titleZh)+'</span><span class="tag muted">r = '+(r==null?'—':esc(String(r)))+' · n='+years.length+'</span></div><div class="muted" style="font-size:12px">共同年份 '+esc(years[0]||'—')+'–'+esc(years.at(-1)||'—')+'；同期相关为探索性，不是因果。</div><div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>年份</th><th class="num">A 原值</th><th class="num">A 指数</th><th class="num">B 原值</th><th class="num">B 指数</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';};
+ $('#pairRun')?.addEventListener('click',run); if(aSel&&bSel)run();
+}
+function viewTranslator(){
+ const opts=[['electricity','人均用电量（千瓦时/年）'],['co2','人均 CO₂（吨/年）'],['gas','汽油（加仑）']].map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');
+ return '<div class="page-head"><div><div class="eyebrow">Unit Translator</div><h1 class="page-title">单位翻译器</h1><p class="page-sub">把抽象统计数字换成生活里能感知的单位；所有换算系数和公式都会显示，仅作演示、不是等价价值。</p></div></div><div class="card"><label class="muted">类别 <select id="trKind" class="select">'+opts+'</select></label> <label class="muted">数值 <input id="trVal" class="input" type="number" value="1000" step="1" /></label> <button class="btn btn-primary" id="trRun" type="button">换算</button><div id="trOut" style="margin-top:12px"></div></div>';
+}
+function bindTranslator(){
+ const run=()=>{const k=$('#trKind')?.value||'electricity',v=Number($('#trVal')?.value||0);let html='';if(k==='electricity')html='≈ '+(v/0.012).toFixed(0)+' 次智能手机充电（假设手机电池 12 Wh/次）；≈ '+(v/0.01).toFixed(0)+' 小时 10W LED 灯（假设 10 W）；公式：值 ÷ 单次耗电。';else if(k==='co2')html='≈ '+(v/0.17).toFixed(0)+' 升汽油燃烧排放（假设 2.3 kg CO₂/升）；≈ '+(v/4.6).toFixed(0)+' 棵树一年吸收（假设 4.6 kg/棵/年，示意）；公式：值 ÷ 排放因子。';else html='≈ '+(v*3.785).toFixed(1)+' 升汽油（1 加仑=3.785 升）；≈ '+(v*3.785*2.3).toFixed(0)+' kg CO₂（假设 2.3 kg/升）。';$('#trOut').innerHTML='<div class="notice"><strong>换算结果：</strong>'+html+'<br><span class="muted" style="font-size:11px">换算系数为公开近似值，仅用于感知数量级，不构成精确核算或投资建议。</span></div>';};
+ $('#trRun')?.addEventListener('click',run); run();
+}
+
 function viewCuriosities() {
   const list = state.curiosities?.curiosities || [];
   const cards = list.map((c, i) => `<div class="card" style="margin-bottom:10px"><div class="card-title"><span>${esc(c.titleZh)}</span><span class="tag muted">r = ${c.correlation == null ? '—' : esc(String(c.correlation))}</span></div><div class="muted" style="font-size:12px">${esc(c.questionZh)} · 共同年份 ${esc(String(c.commonYears))} · ${esc(c.period)}</div><p style="font-size:12px;color:var(--secondary)">${esc(c.conclusionZh)}</p><div class="muted mono" style="font-size:11px">${esc(c.indicatorA)} × ${esc(c.indicatorB)} · 来源：${esc(c.sourceA)} / ${esc(c.sourceB)}</div></div>`).join('');
@@ -1153,6 +1179,9 @@ function renderRoute() {
     if (params.has('series')) state.explore.selectedSeries = params.get('series').split(',').filter(Boolean);
     html = viewExplore(); after = bindExplore; navKey = 'explore';
   }
+  else if (path === '/world') { html = viewWorld(); after = null; navKey = 'world'; }
+  else if (path === '/pairing') { html = viewPairing(); after = bindPairing; navKey = 'pairing'; }
+  else if (path === '/translator') { html = viewTranslator(); after = bindTranslator; navKey = 'translator'; }
   else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; html = viewValuation(tab); after = () => bindValuation(tab); navKey = 'valuation'; }

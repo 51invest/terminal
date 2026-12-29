@@ -488,7 +488,7 @@ function viewOverview() {
 
     <div class="two-col" style="margin-top:26px">
       <div>
-        <div class="section-head" style="margin-top:0"><h2>公司速览 · 12 家美股公司</h2><a class="more" href="#/companies">全部公司 →</a></div>
+        <div class="section-head" style="margin-top:0"><h2>公司速览 · 30 家美股公司</h2><a class="more" href="#/companies">全部公司 →</a></div>
         <div class="table-wrap"><table class="data"><thead><tr><th>公司</th><th class="num">最新财年营收</th><th class="num">净利率</th><th class="num">营收同比</th></tr></thead><tbody>${companyRows}</tbody></table></div>
         <div class="muted" style="font-size:11px;margin-top:7px">年度数据来自 SEC EDGAR 10-K XBRL（最新财年，单位美元）；不含股价与市值。</div>
       </div>

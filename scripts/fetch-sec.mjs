@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const UA = '51invest Terminal Lab terminal-lab@51invest.com';
-const TICKERS = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'JPM', 'CVX', 'JNJ', 'KO', 'WMT'];
+const TICKERS = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'JPM', 'CVX', 'JNJ', 'KO', 'WMT', 'XOM', 'PG', 'HD', 'V', 'MA', 'UNH', 'LLY', 'AVGO', 'ORCL', 'CRM', 'ADBE', 'NFLX', 'PEP', 'COST', 'MCD', 'NKE', 'DIS', 'BA'];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function getJson(url) {

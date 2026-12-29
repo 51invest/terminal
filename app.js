@@ -517,40 +517,58 @@ function indCardHTML(ind, colorIndex = 0) {
 
 const annualSeries=(ind)=>{const m=new Map();for(const [d,v] of (ind.series?.[0]?.points||[])){const y=String(d).slice(0,4);if(!m.has(y))m.set(y,[]);m.get(y).push(Number(v));}const o={};for(const [y,a] of m)o[y]=a.reduce((x,z)=>x+z,0)/a.length;return o;};
 const corrCalc=(a,b)=>{const n=a.length;if(n<5)return null;const ma=a.reduce((x,z)=>x+z,0)/n,mb=b.reduce((x,z)=>x+z,0)/n;let num=0,da=0,db=0;for(let i=0;i<n;i++){const x=a[i]-ma,y=b[i]-mb;num+=x*y;da+=x*x;db+=y*y;}return da>0&&db>0?Math.round(num/Math.sqrt(da*db)*100)/100:null;};
-function viewWorld(){
+function pairChartSVG(aId,bId,height=210){
+ const a=state.macro.indicators.find(x=>x.id===aId),b=state.macro.indicators.find(x=>x.id===bId);
+ if(!a||!b)return '<div class="muted">数据不足</div>';
+ const ma=annualSeries(a),mb=annualSeries(b);const years=Object.keys(ma).filter(y=>mb[y]!==undefined).sort();
+ if(years.length<2)return '<div class="muted">共同年份不足</div>';
+ const va=years.map(y=>ma[y]),vb=years.map(y=>mb[y]);
+ const sa=years.map((y,i)=>[y,va[i]/va[0]*100]), sb=years.map((y,i)=>[y,vb[i]/vb[0]*100]);
+ return '<div class="chart-box">'+multiLineChartSVG([{name:a.titleZh,points:sa},{name:b.titleZh,points:sb}],{height,showArea:false,yFormat:(v)=>fmt(v,0)})+'</div>';
+}
+function indicatorMultiSVG(ind,height=200){
  const keys=[['world','世界'],['china','中国'],['india','印度'],['usa','美国'],['eu','欧盟']];
+ const series=keys.map(([k,n])=>{const sr=ind.series.find(x=>x.key===k);if(!sr||!sr.points?.length)return null;return {name:n,points:sr.points.filter(p=>p[1]!=null).map(p=>[String(p[0]),Number(p[1])])};}).filter(Boolean);
+ if(series.length<2){const sr=ind.series?.[0];if(!sr)return '';return '<div class="chart-box">'+lineChartSVG(sr.points.map(p=>[String(p[0]),Number(p[1])]),{height:height-20,yFormat:(v)=>fmtVal(v)})+'</div>';}
+ return '<div class="chart-box">'+multiLineChartSVG(series,{height,showArea:false,yFormat:(v)=>fmtVal(v)})+'</div>';
+}
+function viewWorld(){
  const ids=['life-expectancy','gdp-per-capita','co2-per-capita','electricity-access','internet-users','renewable-energy','forest-area','urbanization','price-eggs','work-minutes-eggs'];
- const rows=ids.map(id=>{const ind=state.macro.indicators.find(x=>x.id===id);if(!ind)return '';const cells=keys.map(([k,n])=>{const s=ind.series.find(x=>x.key===k)||(k==='world'||k==='usa'?ind.series.find(x=>x.key===k)||ind.series[0]:null);const last=s?.points?.at(-1);return '<td class="num">'+esc(last?fmtVal(last[1]):'—')+'</td>';}).join('');return '<tr><td>'+esc(ind.titleZh)+' <span class="muted">'+esc(ind.unitZh)+'</span></td>'+cells+'</tr>';}).join('');
- return '<div class="page-head"><div><div class="eyebrow">World Slice</div><h1 class="page-title">世界切片</h1><p class="page-sub">把同一指标放在世界、中国、印度、美国与欧盟并排比较；数值取各序列最新观察值，点击指标卡可看历史走势。</p></div></div><div class="table-wrap"><table class="data"><thead><tr><th>指标</th><th class="num">世界</th><th class="num">中国</th><th class="num">印度</th><th class="num">美国</th><th class="num">欧盟</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+ const cards=ids.map(id=>{const ind=state.macro.indicators.find(x=>x.id===id);if(!ind)return '';return '<div class="card" style="margin-bottom:12px"><div class="card-title"><span>'+esc(ind.titleZh)+'</span><span class="tag muted">'+esc(ind.unitZh||'')+'</span></div>'+indicatorMultiSVG(ind,210)+'</div>';}).join('');
+ return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界图鉴</h1><p class="page-sub">每个主题一张图：世界、中国、印度、美国与欧盟同图对照，点开指标卡还能切换区间与数据。</p></div></div><div class="grid grid-2" style="align-items:start">'+cards+'</div>';
 }
 function viewPairing(){
  const opts=state.macro.indicators.map(i=>'<option value="'+esc(i.id)+'">'+esc(i.titleZh)+'</option>').join('');
- return '<div class="page-head"><div><div class="eyebrow">Pairing Lab</div><h1 class="page-title">配对实验室</h1><p class="page-sub">任选两个指标，按共同年度均值对齐，给出归一化（首个共同年=100）与探索性同期相关；相关不等于因果。</p></div></div><div class="card" style="margin-bottom:12px"><label class="muted">指标 A <select id="pairA" class="select">'+opts+'</select></label> <label class="muted">指标 B <select id="pairB" class="select">'+opts+'</select></label> <button class="btn btn-primary" id="pairRun" type="button">开始配对</button></div><div id="pairOut"></div>';
+ return '<div class="page-head"><div><div class="eyebrow">Side by Side</div><h1 class="page-title">并排看图</h1><p class="page-sub">选两个主题，直接生成一张归一化对照图；不堆表格，先看图再决定要不要深挖。</p></div></div><div class="card" style="margin-bottom:12px"><label class="muted">主题 A <select id="pairA" class="select">'+opts+'</select></label> <label class="muted">主题 B <select id="pairB" class="select">'+opts+'</select></label> <button class="btn btn-primary" id="pairRun" type="button">换成这张图</button></div><div id="pairOut"></div>';
 }
 function bindPairing(){
  const aSel=$('#pairA'),bSel=$('#pairB'); if(aSel&&bSel){aSel.value='price-eggs';bSel.value='us-cpi-yoy';}
- const run=()=>{const a=state.macro.indicators.find(x=>x.id===$('#pairA')?.value),b=state.macro.indicators.find(x=>x.id===$('#pairB')?.value);if(!a||!b)return;const ma=annualSeries(a),mb=annualSeries(b);const years=Object.keys(ma).filter(y=>mb[y]!==undefined).sort();const va=years.map(y=>ma[y]),vb=years.map(y=>mb[y]);const r=corrCalc(va,vb);const baseA=va[0],baseB=vb[0];const rows=years.map((y,i)=>'<tr><td>'+esc(y)+'</td><td class="num">'+esc(fmtVal(va[i]))+'</td><td class="num">'+esc(fmt(baseA?va[i]/baseA*100:0,1))+'</td><td class="num">'+esc(fmtVal(vb[i]))+'</td><td class="num">'+esc(fmt(baseB?vb[i]/baseB*100:0,1))+'</td></tr>').join('');$('#pairOut').innerHTML='<div class="card"><div class="card-title"><span>'+esc(a.titleZh)+' × '+esc(b.titleZh)+'</span><span class="tag muted">r = '+(r==null?'—':esc(String(r)))+' · n='+years.length+'</span></div><div class="muted" style="font-size:12px">共同年份 '+esc(years[0]||'—')+'–'+esc(years.at(-1)||'—')+'；同期相关为探索性，不是因果。</div><div class="table-wrap" style="margin-top:10px"><table class="data"><thead><tr><th>年份</th><th class="num">A 原值</th><th class="num">A 指数</th><th class="num">B 原值</th><th class="num">B 指数</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';};
+ const run=()=>{const aId=$('#pairA')?.value,bId=$('#pairB')?.value;const a=state.macro.indicators.find(x=>x.id===aId),b=state.macro.indicators.find(x=>x.id===bId);if(!a||!b)return;
+  const ma=annualSeries(a),mb=annualSeries(b);const years=Object.keys(ma).filter(y=>mb[y]!==undefined).sort();const va=years.map(y=>ma[y]),vb=years.map(y=>mb[y]);const r=corrCalc(va,vb);
+  $('#pairOut').innerHTML='<div class="card"><div class="card-title"><span>'+esc(a.titleZh)+' × '+esc(b.titleZh)+'</span><span class="tag muted">r = '+(r==null?'—':esc(String(r)))+' · '+years.length+' 年</span></div>'+pairChartSVG(aId,bId,300)+'<div class="muted" style="font-size:11px">共同年份 '+esc(years[0]||'—')+'–'+esc(years.at(-1)||'—')+'；归一化首年=100，同期相关仅作探索，不是因果。</div></div>';};
  $('#pairRun')?.addEventListener('click',run); if(aSel&&bSel)run();
 }
 function viewTranslator(){
  const opts=[['electricity','人均用电量（千瓦时/年）'],['co2','人均 CO₂（吨/年）'],['gas','汽油（加仑）']].map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');
- return '<div class="page-head"><div><div class="eyebrow">Unit Translator</div><h1 class="page-title">单位翻译器</h1><p class="page-sub">把抽象统计数字换成生活里能感知的单位；所有换算系数和公式都会显示，仅作演示、不是等价价值。</p></div></div><div class="card"><label class="muted">类别 <select id="trKind" class="select">'+opts+'</select></label> <label class="muted">数值 <input id="trVal" class="input" type="number" value="1000" step="1" /></label> <button class="btn btn-primary" id="trRun" type="button">换算</button><div id="trOut" style="margin-top:12px"></div></div>';
+ return '<div class="page-head"><div><div class="eyebrow">Everyday Ruler</div><h1 class="page-title">数字换日常</h1><p class="page-sub">输入一个数字，自动生成一张生活尺度图卡；换算系数是公开近似值，仅用于感知数量级。</p></div></div><div class="card" style="margin-bottom:12px"><label class="muted">主题 <select id="trKind" class="select">'+opts+'</select></label> <label class="muted">数值 <input id="trVal" class="input" type="number" value="1000" step="1" /></label> <button class="btn btn-primary" id="trRun" type="button">生成图卡</button></div><div id="trOut"></div>';
+}
+function translatorSVG(title,big,sub,color){
+ return '<svg viewBox="0 0 420 180" role="img" aria-label="'+esc(title)+'" style="width:100%;height:auto;display:block"><rect width="420" height="180" rx="16" fill="var(--surface-2,#1b1f2a)"/><circle cx="52" cy="52" r="24" fill="'+color+'" opacity="0.25"/><circle cx="52" cy="52" r="9" fill="'+color+'"/><text x="90" y="46" font-size="14" fill="var(--muted,#9aa3b2)" font-family="sans-serif">'+esc(title)+'</text><text x="90" y="92" font-size="38" font-weight="700" fill="var(--text,#fff)" font-family="sans-serif">'+esc(big)+'</text><text x="90" y="124" font-size="13" fill="var(--secondary,#c2c8d4)" font-family="sans-serif">'+esc(sub)+'</text></svg>';
 }
 function bindTranslator(){
- const run=()=>{const k=$('#trKind')?.value||'electricity',v=Number($('#trVal')?.value||0);let html='';if(k==='electricity')html='≈ '+(v/0.012).toFixed(0)+' 次智能手机充电（假设手机电池 12 Wh/次）；≈ '+(v/0.01).toFixed(0)+' 小时 10W LED 灯（假设 10 W）；公式：值 ÷ 单次耗电。';else if(k==='co2')html='≈ '+(v/0.17).toFixed(0)+' 升汽油燃烧排放（假设 2.3 kg CO₂/升）；≈ '+(v/4.6).toFixed(0)+' 棵树一年吸收（假设 4.6 kg/棵/年，示意）；公式：值 ÷ 排放因子。';else html='≈ '+(v*3.785).toFixed(1)+' 升汽油（1 加仑=3.785 升）；≈ '+(v*3.785*2.3).toFixed(0)+' kg CO₂（假设 2.3 kg/升）。';$('#trOut').innerHTML='<div class="notice"><strong>换算结果：</strong>'+html+'<br><span class="muted" style="font-size:11px">换算系数为公开近似值，仅用于感知数量级，不构成精确核算或投资建议。</span></div>';};
+ const run=()=>{const k=$('#trKind')?.value||'electricity',v=Number($('#trVal')?.value||0);let html='';if(k==='electricity'){html=translatorSVG('相当于手机充电','≈ '+(v/0.012).toFixed(0)+' 次','假设每次充电 12 Wh；公式：用电量 ÷ 12 Wh','var(--chart-1, #e4572e)')+translatorSVG('相当于 LED 照明','≈ '+(v/0.01).toFixed(0)+' 小时','假设 10 W LED 灯；公式：用电量 ÷ 10 W','var(--chart-2, #2d6cdf)');}else if(k==='co2'){html=translatorSVG('相当于汽油排放','≈ '+(v/0.17).toFixed(0)+' 升','假设 2.3 kg CO₂/升；公式：排放量 ÷ 2.3','var(--chart-1, #e4572e)')+translatorSVG('相当于树木吸收','≈ '+(v/4.6).toFixed(0)+' 棵·年','假设 4.6 kg CO₂/棵/年，示意值','var(--chart-3, #2e8b57)');}else{html=translatorSVG('相当于多少升','≈ '+(v*3.785).toFixed(1)+' 升','1 加仑 = 3.785 升','var(--chart-2, #2d6cdf)')+translatorSVG('相当于多少 CO₂','≈ '+(v*3.785*2.3).toFixed(0)+' kg','假设 2.3 kg CO₂/升','var(--chart-1, #e4572e)');}$('#trOut').innerHTML='<div class="grid grid-2" style="align-items:start">'+html+'</div><div class="muted" style="font-size:11px;margin-top:8px">换算系数为公开近似值，仅用于感知数量级，不构成精确核算或投资建议。</div>';};
  $('#trRun')?.addEventListener('click',run); run();
 }
-
 function viewCuriosities() {
-  const list = state.curiosities?.curiosities || [];
-  const cards = list.map((c, i) => `<div class="card" style="margin-bottom:10px"><div class="card-title"><span>${esc(c.titleZh)}</span><span class="tag muted">r = ${c.correlation == null ? '—' : esc(String(c.correlation))}</span></div><div class="muted" style="font-size:12px">${esc(c.questionZh)} · 共同年份 ${esc(String(c.commonYears))} · ${esc(c.period)}</div><p style="font-size:12px;color:var(--secondary)">${esc(c.conclusionZh)}</p><div class="muted mono" style="font-size:11px">${esc(c.indicatorA)} × ${esc(c.indicatorB)} · 来源：${esc(c.sourceA)} / ${esc(c.sourceB)}</div></div>`).join('');
-  return `<div class="page-head"><div><div class="eyebrow">Curiosities · Exploratory</div><h1 class="page-title">奇趣对照</h1><p class="page-sub">${list.length} 组跨领域真实指标配对：展示同期相关与边界，相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一条 ✦</button></div></div><div id="curiosityList">${cards}</div>`;
+ const list = state.curiosities?.curiosities || [];
+ const cards = list.map((c) => '<div class="card" style="margin-bottom:12px"><div class="card-title"><span>'+esc(c.titleZh)+'</span><span class="tag muted">r = '+(c.correlation==null?'—':esc(String(c.correlation)))+'</span></div>'+pairChartSVG(c.indicatorA,c.indicatorB,200)+'<div class="muted" style="font-size:11px">'+esc(c.period)+' · 来源：'+esc(c.sourceA)+' / '+esc(c.sourceB)+'</div></div>').join('');
+ return '<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">'+list.length+' 组真实主题两两成图：先看图，再点开看方法与来源；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div><div class="grid grid-2" style="align-items:start">'+cards+'</div>';
 }
 function bindCuriosities() {
-  $('#randomCuriosity')?.addEventListener('click', () => {
-    const list = state.curiosities?.curiosities || []; if (!list.length) return;
-    const c = list[Math.floor(Math.random() * list.length)]; toast(`随机：${c.titleZh}（r = ${c.correlation ?? '—'}）`);
-  });
+ $('#randomCuriosity')?.addEventListener('click', () => {
+  const list = state.curiosities?.curiosities || []; if (!list.length) return;
+  const c = list[Math.floor(Math.random() * list.length)]; toast('随机：'+c.titleZh+'（r = '+(c.correlation ?? '—')+'）');
+ });
 }
 
 function viewMacro() {

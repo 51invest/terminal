@@ -29,6 +29,15 @@ await page.locator('#macroChips .chip').nth(2).click();
 console.log('macro real cards', await page.locator('#macroGrid .ind-card').count());
 await page.screenshot({ path: path.join(out, '03-macro.png'), fullPage: true });
 
+await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
+await page.waitForSelector('#exploreChart svg');
+console.log('explore title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count(), 'options', await page.locator('#exploreDataset option').count());
+await page.locator('[data-epalette="ocean"]').click();
+await page.locator('#exploreDataset').selectOption('co2-per-capita');
+await page.waitForSelector('#exploreChart svg');
+console.log('explore co2 title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count());
+await page.screenshot({ path: path.join(out, '03b-explore.png'), fullPage: true });
+
 await page.goto(base + '#/companies', { waitUntil: 'networkidle' });
 await page.waitForSelector('#companyGrid .company-card');
 console.log('company cards', await page.locator('#companyGrid .company-card').count());

@@ -3,6 +3,14 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toTs = (d) => /^\d{4}$/.test(String(d)) ? new Date(`${d}-01-01T00:00:00Z`).getTime() : new Date(`${d}T00:00:00Z`).getTime();
+const PALETTES = {
+  vivid: ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)'],
+  ocean: ['var(--chart-7)', 'var(--chart-8)', 'var(--chart-9)', 'var(--chart-10)', 'var(--chart-1)'],
+  sunset: ['var(--chart-11)', 'var(--chart-2)', 'var(--chart-12)', 'var(--chart-4)', 'var(--chart-5)'],
+  forest: ['var(--chart-3)', 'var(--chart-10)', 'var(--chart-13)', 'var(--chart-8)', 'var(--chart-14)']
+};
+const paletteColors = (name) => PALETTES[name] || PALETTES.vivid;
 
 const state = {
   macro: null,
@@ -15,7 +23,8 @@ const state = {
   bondInputs: { face: 100, coupon: 4.5, years: 10, ytm: 4.2, freq: 2 },
   portfolioWeights: { nasdaq: 40, brent: 20, usdcny: 20, usdjpy: 20 },
   paletteItems: [],
-  paletteIndex: 0
+  paletteIndex: 0,
+  explore: { datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', area: true }
 };
 
 function loadWatch() {
@@ -68,11 +77,11 @@ function seriesStats(ind) {
   if (!all.length) return { latest: null, prev: null, hasYear: false, min: null, max: null, points: [] };
   const latest = all[all.length - 1];
   const prev = all.length > 1 ? all[all.length - 2] : null;
-  const lastDate = new Date(`${latest[0]}T00:00:00Z`).getTime();
+  const lastDate = toTs(latest[0]);
   const cutoff = lastDate - 365 * 86400000;
   let base = null;
   for (let i = all.length - 2; i >= 0; i--) {
-    if (new Date(`${all[i][0]}T00:00:00Z`).getTime() <= cutoff) { base = all[i]; break; }
+    if (toTs(all[i][0]) <= cutoff) { base = all[i]; break; }
   }
   if (!base && all.length > 1) base = all[0];
   const changeAbs = base ? latest[1] - base[1] : null;
@@ -83,7 +92,7 @@ function seriesStats(ind) {
 
 /* ---------- SVG charts ---------- */
 let gradSeq = 0;
-function sparklineSVG(points, { w = 108, h = 34, trend = '', area = true } = {}) {
+function sparklineSVG(points, { w = 108, h = 34, trend = '', area = true, color = '' } = {}) {
   if (!points || points.length < 2) return '';
   const vals = points.map((p) => Number(p[1]));
   const min = Math.min(...vals), max = Math.max(...vals);
@@ -97,7 +106,7 @@ function sparklineSVG(points, { w = 108, h = 34, trend = '', area = true } = {})
   const d = sampled.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(Number(p[1])).toFixed(1)}`).join(' ');
   const areaD = `${d} L${w},${h} L0,${h} Z`;
   const id = `sg${++gradSeq}`;
-  return `<svg class="spark ${trend}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+  return `<svg class="spark ${trend}"${color ? ` style="color:${color}"` : ''} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity="0.22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
     ${area ? `<path d="${areaD}" fill="url(#${id})"/>` : ''}
     <path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
@@ -198,6 +207,47 @@ function attachLineChartHover(container, points, { yFormat = (v) => fmtVal(v), c
   });
 }
 
+function multiLineChartSVG(seriesList, { height = 300, width = 900, colors = paletteColors('vivid'), yFormat = (v) => fmtVal(v), showArea = true } = {}) {
+  const validLists = seriesList.map((s) => ({ name: s.name, map: new Map((s.points || []).filter((p) => p && p[1] != null && !Number.isNaN(Number(p[1]))).map((p) => [String(p[0]), Number(p[1])])) }));
+  const dates = [...new Set(validLists.flatMap((s) => [...s.map.keys()]))].sort((a, b) => toTs(a) - toTs(b));
+  if (dates.length < 2) return '<div class="muted" style="padding:30px 0">数据不足</div>';
+  const vals = validLists.flatMap((s) => [...s.map.values()]);
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.08; min -= pad; max += pad;
+  const m = { l: 58, r: 16, t: 16, b: 30 };
+  const pw = width - m.l - m.r, ph = height - m.t - m.b;
+  const t0 = toTs(dates[0]), t1 = toTs(dates[dates.length - 1]);
+  const tspan = t1 - t0 || 1;
+  const X = (d) => m.l + ((toTs(d) - t0) / tspan) * pw;
+  const Y = (v) => m.t + (1 - (v - min) / (max - min)) * ph;
+  const grid = [];
+  for (let i = 0; i <= 4; i++) {
+    const v = min + (max - min) * (i / 4);
+    const yy = Y(v);
+    grid.push(`<line x1="${m.l}" x2="${width - m.r}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="var(--grid-line)" stroke-width="1"/>`);
+    grid.push(`<text x="${m.l - 8}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">${esc(yFormat(v))}</text>`);
+  }
+  const xticks = [];
+  for (let i = 0; i < 5; i++) {
+    const idx = Math.round((dates.length - 1) * (i / 4));
+    const d = dates[idx];
+    const anchor = i === 0 ? 'start' : i === 4 ? 'end' : 'middle';
+    xticks.push(`<text x="${X(d).toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">${esc(String(d).slice(0, 10))}</text>`);
+  }
+  const lines = validLists.map((s, i) => {
+    const color = colors[i % colors.length];
+    const pts = dates.map((d) => [d, s.map.get(d)]).filter((p) => p[1] !== undefined);
+    if (pts.length < 2) return '';
+    const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+    const area = showArea && pts.length > 1 ? `${d} L${X(pts[pts.length - 1][0]).toFixed(1)},${m.t + ph} L${X(pts[0][0]).toFixed(1)},${m.t + ph} Z` : '';
+    const last = pts[pts.length - 1];
+    return `${showArea ? `<path d="${area}" fill="${color}" opacity="0.08"/>` : ''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${i === 0 ? 2.2 : 1.7}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="3" fill="${color}"/>`;
+  }).join('');
+  const legend = validLists.map((s, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${esc(s.name)}</span>`).join('');
+  return `<div class="multi-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="多系列数据图">${grid.join('')}${xticks.join('')}${lines}</svg><div class="chart-legend">${legend}</div></div>`;
+}
+
 function drawBarChart(container, rows, { height = 290, width = 900 } = {}) {
   // rows: ascending [{label, revenue, netIncome}]
   const data = rows.map((r) => ({ label: r.label, revenue: Number(r.revenue) || 0, netIncome: Number(r.netIncome) || 0 }));
@@ -264,6 +314,10 @@ function renderWatch() {
 }
 
 /* ---------- modal ---------- */
+function rangeButtonsHTML(ind) {
+  if (ind.frequency === 'annual') return '<button data-range="10Y">10Y</button><button data-range="30Y">30Y</button><button data-range="ALL" class="active">全部年份</button>';
+  return '<button data-range="1Y">1Y</button><button data-range="3Y" class="active">3Y</button><button data-range="5Y">5Y</button><button data-range="ALL">ALL</button>';
+}
 function openIndicator(id) {
   const ind = state.macro.indicators.find((x) => x.id === id);
   if (!ind) return;
@@ -285,9 +339,7 @@ function openIndicator(id) {
     </div>
     <div class="chart-box detail-chart" id="indDetailChart"><div class="chart-tip"></div></div>
     <div class="toolbar" style="margin:10px 0 0;justify-content:space-between">
-      <div class="range-row" id="indRange">
-        <button data-range="1Y">1Y</button><button data-range="3Y" class="active">3Y</button><button data-range="5Y">5Y</button><button data-range="ALL">ALL</button>
-      </div>
+      <div class="range-row" id="indRange">${rangeButtonsHTML(ind)}</div>
       <div class="detail-actions" style="margin:0">
         <button class="btn btn-sm star-btn ${watched ? 'on' : ''}" id="indStar" type="button">${watched ? '★ 已加入观察' : '☆ 加入观察'}</button>
         <a class="btn btn-sm" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">查看原始来源 ↗</a>
@@ -306,12 +358,22 @@ function openIndicator(id) {
       <div><h4>来源与许可见「数据与来源」</h4><p>${esc(ind.licenseZh || '按来源条款署名；实验版仅作研究展示。')}</p></div>
     </div>`;
   const showRange = (range) => {
+    const chart = $('#indDetailChart');
+    if (ind.frequency === 'annual') {
+      const latestYear = Math.max(...ind.series.flatMap((s) => s.points.map((p) => Number(p[0])).filter(Number.isFinite)));
+      const cutoff = range === '10Y' ? latestYear - 10 : range === '30Y' ? latestYear - 30 : null;
+      const seriesList = ind.series.map((s) => ({
+        name: s.nameZh || s.key,
+        points: s.points.filter((p) => p[1] != null && (cutoff == null || Number(p[0]) >= cutoff))
+      }));
+      chart.innerHTML = multiLineChartSVG(seriesList, { height: 300, colors: paletteColors('vivid'), yFormat: (v) => fmtVal(v), showArea: true });
+      return;
+    }
     const s = ind.series[0];
     const all = s.points.filter((p) => p[1] != null);
-    const last = new Date(`${all.at(-1)[0]}T00:00:00Z`).getTime();
+    const last = toTs(all.at(-1)[0]);
     const days = range === '1Y' ? 365 : range === '3Y' ? 1095 : range === '5Y' ? 1826 : 99999;
-    const pts = range === 'ALL' ? all : all.filter((p) => new Date(`${p[0]}T00:00:00Z`).getTime() >= last - days * 86400000);
-    const chart = $('#indDetailChart');
+    const pts = range === 'ALL' ? all : all.filter((p) => toTs(p[0]) >= last - days * 86400000);
     chart.innerHTML = lineChartSVG(pts, { height: 280, yFormat: (v) => fmtVal(v), zeroLine: st.min < 0 && st.max > 0 }) + '<div class="chart-tip"></div>';
     attachLineChartHover(chart, pts, { yFormat: (v) => `${fmtVal(v)} ${ind.unitZh}` });
   };
@@ -327,7 +389,7 @@ function openIndicator(id) {
     $('#indStar').textContent = on ? '★ 已加入观察' : '☆ 加入观察';
     refreshStarButtons();
   });
-  showRange('3Y');
+  showRange(ind.frequency === 'annual' ? 'ALL' : '3Y');
   modal.hidden = false;
   document.body.style.overflow = 'hidden';
 }
@@ -338,7 +400,7 @@ function closeModals() {
   state.paletteItems = [];
 }
 
-function groupLabel(g) { return { market: '市场与风险', real: '实体与通胀', global: '利率与全球' }[g] || '其他'; }
+function groupLabel(g) { return { market: '市场与风险', real: '实体与通胀', global: '利率与全球', society: '人口与社会', environment: '环境与能源', daily: '日常生活' }[g] || '其他'; }
 
 /* ---------- views ---------- */
 function viewOverview() {
@@ -387,7 +449,7 @@ function viewOverview() {
       </div>
       <div class="page-head-right">
         <button class="btn btn-primary" type="button" data-go="#/valuation">打开 DCF 计算器 →</button>
-        <a class="btn" href="#/companies">浏览 12 家公司</a>
+        <a class="btn" href="#/explore">打开数据画板 ✺</a>
       </div>
     </div>
     <div class="ticker-strip">${tickers}</div>
@@ -398,14 +460,17 @@ function viewOverview() {
         <div class="muted" style="font-size:11px;margin-top:8px">${esc(byId['us-10y']?.sourceZh || '')} · 快照 ${esc(state.macro.snapshotId)}</div>
       </div>
       <div class="card">
-        <div class="card-title"><span>关键读数</span><a class="more" href="#/macro">全部 29 项 →</a></div>
+        <div class="card-title"><span>关键读数</span><a class="more" href="#/macro">全部 ${inds.length} 项 →</a></div>
         <div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>指标</th><th class="num">最新</th><th class="num">近1年</th></tr></thead><tbody>${overviewRows}</tbody></table></div>
-        <div class="notice" style="margin-top:12px"><strong>提示：</strong>所有数值为 2026-12-22 宏观快照，点击任意行查看历史走势、口径与局限。</div>
+        <div class="notice" style="margin-top:12px"><strong>提示：</strong>所有数值来自观象台合并快照（最新 ${esc(state.macro.snapshotId)}），点击任意行查看历史走势、口径与局限。</div>
       </div>
     </div>
 
     <div class="section-head"><h2>核心指标</h2><a class="more" href="#/macro">进入宏观工作台 →</a></div>
     <div class="ind-grid">${featuredCards}</div>
+
+    <div class="section-head" style="margin-top:26px"><h2>世界切片 · 不只是经济</h2><a class="more" href="#/explore">打开数据画板 ✺</a></div>
+    <div class="ind-grid">${['life-expectancy', 'co2-per-capita', 'internet-users', 'population-growth'].map((id, i) => { const ind = byId[id]; return ind ? indCardHTML(ind, i + 1) : ''; }).join('')}</div>
 
     <div class="two-col" style="margin-top:26px">
       <div>
@@ -442,12 +507,13 @@ function bindOverview() {
   }));
 }
 
-function indCardHTML(ind) {
+function indCardHTML(ind, colorIndex = 0) {
   const st = seriesStats(ind);
   const trend = trendClass(st.changeAbs);
   const watched = isWatched('indicators', ind.id);
   const series = st.points;
-  return `<div class="ind-card" role="button" tabindex="0" data-open-ind="${esc(ind.id)}">
+  const color = `var(--chart-${(colorIndex % 14) + 1})`;
+  return `<div class="ind-card" role="button" tabindex="0" data-open-ind="${esc(ind.id)}" style="--card-color:${color}">
     <div class="ind-card-top">
       <div><div class="ind-card-title">${esc(ind.titleZh)}</div><div class="ind-card-source">${esc(ind.frequency || '')} · ${esc(ind.unitZh || '')}</div></div>
       <button class="btn btn-sm star-btn ${watched ? 'on' : ''}" type="button" data-star-ind="${esc(ind.id)}" aria-label="加入观察">${watched ? '★' : '☆'}</button>
@@ -457,7 +523,7 @@ function indCardHTML(ind) {
         <div class="ind-card-val">${esc(fmtVal(st.latest?.[1]))}</div>
         <div class="ind-card-chg ${trend}">${esc(pctChange(ind, st))} <span class="muted">近1年</span></div>
       </div>
-      ${sparklineSVG(series.slice(-Math.min(series.length, 260)), { trend })}
+      ${sparklineSVG(series.slice(-Math.min(series.length, 260)), { trend, color })}
     </div>
     <div class="ind-card-meta">${esc(st.latest?.[0] || '')} · ${esc(ind.sourceZh || '').slice(0, 26)}</div>
   </div>`;
@@ -469,13 +535,13 @@ function viewMacro() {
       <div>
         <div class="eyebrow">Macro Dashboard</div>
         <h1 class="page-title">宏观指标</h1>
-        <p class="page-sub">${state.macro.indicators.length} 项来自 51invest 经济数据观象台快照的指标，覆盖利率、通胀、就业、汇率、大宗商品与市场风险。点击任意指标查看走势、方法和局限。</p>
+        <p class="page-sub">${state.macro.indicators.length} 项来自 51invest 数据观象台快照的指标：涵盖利率、通胀、汇率与市场风险，也加入世界银行 WDI 的人口、寿命、环境、能源与日常生活主题。点击任意指标查看走势、方法和局限。</p>
       </div>
       <div class="page-head-right"><span class="pill pill-data">快照 ${esc(state.macro.snapshotId)}</span></div>
     </div>
     <div class="toolbar">
       <div class="chip-row" id="macroChips">
-        ${[['all', '全部'], ['market', '市场与风险'], ['real', '实体与通胀'], ['global', '利率与全球']].map(([g, label]) => `<button class="chip ${state.macroGroup === g ? 'active' : ''}" type="button" data-group="${g}">${label}</button>`).join('')}
+        ${[['all', '全部'], ['society', '人口与社会'], ['environment', '环境与能源'], ['daily', '日常生活'], ['market', '市场与风险'], ['real', '实体与通胀'], ['global', '利率与全球']].map(([g, label]) => `<button class="chip ${state.macroGroup === g ? 'active' : ''}" type="button" data-group="${g}">${label}</button>`).join('')}
       </div>
       <input class="input input-search" id="macroSearch" type="search" placeholder="筛选指标名称或来源…" value="${esc(state.macroQuery)}" />
       <span class="muted mono" id="macroCount" style="font-size:11px"></span>
@@ -491,7 +557,7 @@ function renderMacroGrid() {
   });
   const grid = $('#macroGrid');
   if (!grid) return;
-  grid.innerHTML = list.length ? list.map(indCardHTML).join('') : '<div class="muted" style="padding:30px">没有匹配的指标，试试其他关键词。</div>';
+  grid.innerHTML = list.length ? list.map((ind, i) => indCardHTML(ind, i)).join('') : '<div class="muted" style="padding:30px">没有匹配的指标，试试其他关键词。</div>';
   bindGlobalOpeners(grid);
   const count = $('#macroCount');
   if (count) count.textContent = `${list.length} / ${state.macro.indicators.length} 项`;
@@ -977,17 +1043,125 @@ function bindPortfolio() {
 }
 
 /* ---------- sources & about ---------- */
+function viewExplore() {
+  const inds = state.macro.indicators;
+  const groups = [...new Set(inds.map((i) => i.group))];
+  const current = inds.find((i) => i.id === state.explore.datasetId) || inds[0];
+  const options = groups.map((g) => `<optgroup label="${esc(groupLabel(g))}">${inds.filter((i) => i.group === g).map((i) => `<option value="${esc(i.id)}"${i.id === current.id ? ' selected' : ''}>${esc(i.titleZh)}</option>`).join('')}</optgroup>`).join('');
+  const isAnnual = current.frequency === 'annual';
+  const ranges = isAnnual ? [['10Y', '近 10 年'], ['30Y', '近 30 年'], ['ALL', '全部年份']] : [['1Y', '1Y'], ['3Y', '3Y'], ['5Y', '5Y'], ['ALL', 'ALL']];
+  const palettes = [['vivid', '彩虹'], ['ocean', '海洋'], ['sunset', '暖霞'], ['forest', '森林']];
+  const quickIds = ['life-expectancy', 'population-growth', 'co2-per-capita', 'internet-users', 'urbanization', 'fertility-rate', 'forest-area', 'renewable-energy', 'electricity-access', 'clean-water', 'population-total'];
+  const theInd = (id) => inds.find((i) => i.id === id);
+  return `
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Data Studio · Interactive</div>
+        <h1 class="page-title">数据画板</h1>
+        <p class="page-sub">选一个数据集、区间和配色，马上生成一张可读的图。所有计算都在浏览器本地完成，数据来自观象台合并快照；不构成投资建议。</p>
+      </div>
+      <div class="page-head-right"><span class="pill pill-data">${inds.length} 个数据集</span></div>
+    </div>
+    <div class="explore-layout">
+      <div class="card explore-controls" id="exploreControls">
+        <div class="control-label">数据集</div>
+        <select class="input" id="exploreDataset" aria-label="选择数据集">${options}</select>
+        <div class="control-label">时间区间</div>
+        <div class="chip-row" id="exploreRanges">${ranges.map(([k, label]) => `<button type="button" class="chip ${state.explore.range === k ? 'active' : ''}" data-erange="${k}">${label}</button>`).join('')}</div>
+        <div class="control-label">配色</div>
+        <div class="chip-row" id="explorePalettes">${palettes.map(([k, label]) => `<button type="button" class="chip ${state.explore.palette === k ? 'active' : ''}" data-epalette="${k}">${label}</button>`).join('')}</div>
+        <div class="control-label">显示</div>
+        <button type="button" class="btn btn-sm ${state.explore.area ? 'btn-primary' : ''}" id="exploreAreaToggle">面积填充：${state.explore.area ? '开' : '关'}</button>
+      </div>
+      <div class="card explore-stage">
+        <div class="card-title"><span id="exploreTitle">${esc(current.titleZh)}</span><span class="tag muted">${esc(groupLabel(current.group))} · ${esc(current.frequency || '')}</span></div>
+        <div id="exploreChart"></div>
+        <div id="exploreMeta" class="explore-meta"></div>
+      </div>
+    </div>
+    <div class="section-head" style="margin-top:22px"><h2>快速换一张</h2><span class="muted" style="font-size:11px">人口 · 环境 · 日常生活</span></div>
+    <div class="quick-grid">${quickIds.map((id) => theInd(id)).filter(Boolean).map((ind, i) => `<button type="button" class="quick-card ${ind.id === current.id ? 'active' : ''}" data-quick-dataset="${esc(ind.id)}" style="--quick-color:var(--chart-${(i % 14) + 1})"><strong>${esc(ind.titleZh)}</strong><span>${esc(groupLabel(ind.group))}</span></button>`).join('')}</div>`;
+}
+function renderExploreChart() {
+  const ind = state.macro.indicators.find((i) => i.id === state.explore.datasetId) || state.macro.indicators[0];
+  if (!ind) return;
+  const isAnnual = ind.frequency === 'annual';
+  let seriesList;
+  if (isAnnual) {
+    const latestYear = Math.max(...ind.series.flatMap((s) => s.points.map((p) => Number(p[0])).filter(Number.isFinite)));
+    const range = state.explore.range || 'ALL';
+    const cutoff = range === '10Y' ? latestYear - 10 : range === '30Y' ? latestYear - 30 : null;
+    seriesList = ind.series.map((s) => ({ name: s.nameZh || s.key, points: s.points.filter((p) => p[1] != null && (cutoff == null || Number(p[0]) >= cutoff)) }));
+  } else {
+    const s = ind.series[0];
+    const all = s.points.filter((p) => p[1] != null);
+    const last = toTs(all[all.length - 1][0]);
+    const days = state.explore.range === '1Y' ? 365 : state.explore.range === '3Y' ? 1095 : state.explore.range === '5Y' ? 1826 : 99999;
+    seriesList = [{ name: s.nameZh || s.key || ind.titleZh, points: state.explore.range === 'ALL' ? all : all.filter((p) => toTs(p[0]) >= last - days * 86400000) }];
+  }
+  const colors = paletteColors(state.explore.palette);
+  const box = $('#exploreChart');
+  if (box) box.innerHTML = multiLineChartSVG(seriesList, { height: 310, colors, yFormat: (v) => fmtVal(v), showArea: state.explore.area });
+  const st = seriesStats(ind);
+  const meta = $('#exploreMeta');
+  if (meta) meta.innerHTML = `
+    <div class="explore-stats">
+      <div><span>最新值 · ${esc(ind.series[0]?.nameZh || '主序列')}</span><b>${esc(fmtVal(st.latest?.[1]))} <small>${esc(ind.unitZh || '')}</small></b></div>
+      <div><span>最新年份 / 日期</span><b>${esc(st.latest?.[0] || '—')}</b></div>
+      <div><span>数据点</span><b>${seriesList.reduce((n, s) => n + s.points.length, 0)}</b></div>
+      <div><span>来源</span><b>${esc(ind.sourceZh || '')}</b></div>
+    </div>
+    <p class="explore-note">${esc(ind.shortZh || '')}</p>
+    <p class="explore-note"><strong>口径：</strong>${esc(ind.methodZh || '')}</p>
+    <p class="explore-note"><strong>边界：</strong>${esc((ind.limitsZh || [])[0] || '')}</p>
+    <div class="explore-actions"><button type="button" class="btn btn-sm" id="exploreOpenDetail">查看完整指标页 →</button><a class="btn btn-sm" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">原始来源 ↗</a></div>`;
+  $('#exploreOpenDetail')?.addEventListener('click', () => openIndicator(ind.id));
+  const title = $('#exploreTitle');
+  if (title) title.textContent = ind.titleZh;
+}
+function bindExplore() {
+  renderExploreChart();
+  const select = $('#exploreDataset');
+  if (select) select.addEventListener('change', () => {
+    state.explore.datasetId = select.value;
+    state.explore.range = 'ALL';
+    renderRoute();
+  });
+  $$('#exploreRanges [data-erange]').forEach((b) => b.addEventListener('click', () => {
+    state.explore.range = b.dataset.erange;
+    $$('#exploreRanges .chip').forEach((x) => x.classList.toggle('active', x === b));
+    renderExploreChart();
+  }));
+  $$('#explorePalettes [data-epalette]').forEach((b) => b.addEventListener('click', () => {
+    state.explore.palette = b.dataset.epalette;
+    $$('#explorePalettes .chip').forEach((x) => x.classList.toggle('active', x === b));
+    renderExploreChart();
+  }));
+  const areaBtn = $('#exploreAreaToggle');
+  if (areaBtn) areaBtn.addEventListener('click', () => {
+    state.explore.area = !state.explore.area;
+    areaBtn.textContent = `面积填充：${state.explore.area ? '开' : '关'}`;
+    areaBtn.classList.toggle('btn-primary', state.explore.area);
+    renderExploreChart();
+  });
+  $$('[data-quick-dataset]').forEach((b) => b.addEventListener('click', () => {
+    state.explore.datasetId = b.dataset.quickDataset;
+    state.explore.range = 'ALL';
+    renderRoute();
+  }));
+}
+
 function viewSources() {
   const rows = state.macro.indicators.map((ind) => {
     const st = seriesStats(ind);
     return `<tr><td>${esc(ind.titleZh)}</td><td>${esc(groupLabel(ind.group))}</td><td>${esc(ind.frequency || '')}</td><td>${esc(ind.unitZh || '')}</td><td class="num">${esc(fmtVal(st.latest?.[1]))}</td><td class="mono">${esc(st.latest?.[0] || '')}</td><td><a class="link-ext" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">${esc(ind.sourceZh || '来源')} ↗</a></td></tr>`;
   }).join('');
   return `
-    <div class="page-head"><div><div class="eyebrow">Data & Provenance</div><h1 class="page-title">数据与来源</h1><p class="page-sub">每个数字都能追溯来源、日期和口径。实验版使用两类公开数据：51invest 经济数据观象台快照（宏观，29 项指标）与 SEC EDGAR（12 家美股公司 10-K/XBRL 与申报索引）。</p></div></div>
+    <div class="page-head"><div><div class="eyebrow">Data & Provenance</div><h1 class="page-title">数据与来源</h1><p class="page-sub">每个数字都能追溯来源、日期和口径。实验版使用两类公开数据：51invest 数据观象台合并快照（${state.macro.indicators.length} 项指标：2026-12-22 宏观金融 29 项 + 2026-12-29 世界银行 WDI 人口/环境/日常生活 11 项）与 SEC EDGAR（12 家美股公司 10-K/XBRL 与申报索引）。</p></div></div>
     <div class="grid grid-2">
       <div class="card"><div class="card-title"><span>① 宏观指标快照</span><span class="tag muted">read-only copy</span></div>
         <div class="detail-meta" style="grid-template-columns:repeat(2,1fr);margin-top:0"><div><span>快照 ID</span><b>${esc(state.macro.snapshotId)}</b></div><div><span>抓取时间</span><b>${esc((state.macro.retrievedAt || '').slice(0, 10))}</b></div><div><span>指标数</span><b>${state.macro.indicators.length} 项</b></div><div><span>来源</span><b>51invest 观象台 · CC BY 4.0</b></div></div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">指标来自 FRED（含美国财政部、BLS、CBOE 等原始发布方）、腾讯财经公开日 K 接口、世界银行等，逐项许可见下表及原始来源页。非商业展示；原始序列版权归各自发布方。</p>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">指标来自 FRED（含美国财政部、BLS、CBOE 等原始发布方）、腾讯财经公开日 K 接口、世界银行 WDI（CC BY 4.0）等，逐项许可见下表及原始来源页。非商业展示；原始序列版权归各自发布方。</p>
       </div>
       <div class="card"><div class="card-title"><span>② 公司财报</span><span class="tag muted">SEC EDGAR</span></div>
         <div class="detail-meta" style="grid-template-columns:repeat(2,1fr);margin-top:0"><div><span>数据源</span><b>data.sec.gov API</b></div><div><span>抓取日期</span><b>${esc((state.companies.builtAt || '').slice(0, 10))}</b></div><div><span>公司数</span><b>${state.companies.companies.length} 家</b></div><div><span>财年跨度</span><b>最近 6 个财年</b></div></div>
@@ -1012,7 +1186,7 @@ function viewAbout() {
         <div class="card-title"><span>边界与声明</span></div>
         <ul style="font-size:12.5px;color:var(--secondary);padding-left:18px;margin:0">
           <li style="margin-bottom:6px">所有估值计算器（DCF、债券、组合）都是基于假设的教学测算，<strong>不是投资建议、不是目标价、不是收益预测</strong>。</li>
-          <li style="margin-bottom:6px">宏观数据为 2026-12-22 的静态快照；公司财报由 SEC EDGAR 公开数据整理，可能存在标签口径差异，请以 SEC 原文为准。</li>
+          <li style="margin-bottom:6px">宏观与主题数据为观象台合并快照（最新 ${state.macro.snapshotId}，含 2026-12-22 与 2026-12-29 两期）；公司财报由 SEC EDGAR 公开数据整理，可能存在标签口径差异，请以 SEC 原文为准。</li>
           <li style="margin-bottom:6px">本页已设置 noindex/nofollow 与 robots 禁止抓取，未从 51invest 主站链接；仅用于小范围测试。</li>
           <li>正式版本若推进，将在 51invest 既有设计规范、法务与来源台账体系内重建，并逐项补齐数据许可与审核记录。</li>
         </ul>
@@ -1034,6 +1208,7 @@ function renderRoute() {
   let html = '', after = null;
   let navKey = path.split('/')[1] || 'overview';
   if (path === '/overview') { html = viewOverview(); after = bindOverview; }
+  else if (path === '/explore') { const ds = params.get('dataset'); if (ds) state.explore.datasetId = ds; state.explore.range = state.explore.range || 'ALL'; html = viewExplore(); after = bindExplore; navKey = 'explore'; }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/companies') { html = viewCompanies(); after = bindCompanies; }
   else if (path.startsWith('/company/')) { const t = decodeURIComponent(path.slice('/company/'.length)).toUpperCase(); html = viewCompany(t); after = () => bindCompany(t); navKey = 'companies'; }
@@ -1086,6 +1261,7 @@ function buildPaletteIndex() {
   const items = [];
   for (const ind of state.macro.indicators) items.push({ kind: '指标', label: ind.titleZh, sub: `${ind.frequency || ''} · ${ind.unitZh || ''}`, action: () => { closeModals(); openIndicator(ind.id); } });
   for (const c of state.companies.companies) items.push({ kind: '公司', label: `${c.ticker} · ${c.name}`, sub: c.sic || '', action: () => { closeModals(); location.hash = `#/company/${c.ticker}`; } });
+  items.push({ kind: '工具', label: '数据画板', sub: '交互选数据出图', action: () => { closeModals(); location.hash = '#/explore'; } });
   items.push({ kind: '工具', label: 'DCF 估值计算器', sub: '估值', action: () => { closeModals(); location.hash = '#/valuation'; } });
   items.push({ kind: '工具', label: '债券计算器', sub: '固定收益', action: () => { closeModals(); location.hash = '#/valuation?tab=bond'; } });
   items.push({ kind: '工具', label: '组合风险实验室', sub: 'Portfolio', action: () => { closeModals(); location.hash = '#/portfolio'; } });

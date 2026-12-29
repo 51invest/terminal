@@ -1398,9 +1398,9 @@ function initGlobalEvents() {
 
 async function boot() {
   try {
-    const macro = await fetch('data/macro.json').then((r) => { if (!r.ok) throw new Error(`macro ${r.status}`); return r.json(); });
+    const macro = await fetch('data/macro.json?v=20261229h').then((r) => { if (!r.ok) throw new Error(`macro ${r.status}`); return r.json(); });
     state.macro = macro;
-    state.curiosities = await fetch('data/curiosities.json').then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
+    state.curiosities = await fetch('data/curiosities.json?v=20261229h').then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
     const pill = $('#snapshotPill');
     if (pill) { pill.textContent = `快照 ${macro.snapshotId} · ${macro.indicators.length} 项指标`; }
     initTheme();

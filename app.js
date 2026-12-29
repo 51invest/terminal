@@ -14,6 +14,7 @@ const paletteColors = (name) => PALETTES[name] || PALETTES.vivid;
 
 const state = {
   macro: null,
+  curiosities: null,
   watch: loadWatch(),
   macroGroup: 'all',
   macroQuery: '',
@@ -512,6 +513,18 @@ function indCardHTML(ind, colorIndex = 0) {
     </div>
     <div class="ind-card-meta">${esc(st.latest?.[0] || '')} · ${esc(ind.sourceZh || '').slice(0, 26)}</div>
   </div>`;
+}
+
+function viewCuriosities() {
+  const list = state.curiosities?.curiosities || [];
+  const cards = list.map((c, i) => `<div class="card" style="margin-bottom:10px"><div class="card-title"><span>${esc(c.titleZh)}</span><span class="tag muted">r = ${c.correlation == null ? '—' : esc(String(c.correlation))}</span></div><div class="muted" style="font-size:12px">${esc(c.questionZh)} · 共同年份 ${esc(String(c.commonYears))} · ${esc(c.period)}</div><p style="font-size:12px;color:var(--secondary)">${esc(c.conclusionZh)}</p><div class="muted mono" style="font-size:11px">${esc(c.indicatorA)} × ${esc(c.indicatorB)} · 来源：${esc(c.sourceA)} / ${esc(c.sourceB)}</div></div>`).join('');
+  return `<div class="page-head"><div><div class="eyebrow">Curiosities · Exploratory</div><h1 class="page-title">奇趣对照</h1><p class="page-sub">${list.length} 组跨领域真实指标配对：展示同期相关与边界，相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一条 ✦</button></div></div><div id="curiosityList">${cards}</div>`;
+}
+function bindCuriosities() {
+  $('#randomCuriosity')?.addEventListener('click', () => {
+    const list = state.curiosities?.curiosities || []; if (!list.length) return;
+    const c = list[Math.floor(Math.random() * list.length)]; toast(`随机：${c.titleZh}（r = ${c.correlation ?? '—'}）`);
+  });
 }
 
 function viewMacro() {
@@ -1140,6 +1153,7 @@ function renderRoute() {
     if (params.has('series')) state.explore.selectedSeries = params.get('series').split(',').filter(Boolean);
     html = viewExplore(); after = bindExplore; navKey = 'explore';
   }
+  else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; html = viewValuation(tab); after = () => bindValuation(tab); navKey = 'valuation'; }
   else if (path === '/portfolio') { html = renderPortfolioView(); after = bindPortfolio; navKey = 'portfolio'; }
@@ -1253,6 +1267,7 @@ async function boot() {
   try {
     const macro = await fetch('data/macro.json').then((r) => { if (!r.ok) throw new Error(`macro ${r.status}`); return r.json(); });
     state.macro = macro;
+    state.curiosities = await fetch('data/curiosities.json').then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
     const pill = $('#snapshotPill');
     if (pill) { pill.textContent = `快照 ${macro.snapshotId} · ${macro.indicators.length} 项指标`; }
     initTheme();

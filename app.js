@@ -24,7 +24,7 @@ const state = {
   portfolioWeights: { nasdaq: 40, brent: 20, usdcny: 20, usdjpy: 20 },
   paletteItems: [],
   paletteIndex: 0,
-  explore: { datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', area: true }
+  explore: { datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', chartType: 'area', selectedSeries: null }
 };
 
 function loadWatch() {
@@ -207,12 +207,13 @@ function attachLineChartHover(container, points, { yFormat = (v) => fmtVal(v), c
   });
 }
 
-function multiLineChartSVG(seriesList, { height = 300, width = 900, colors = paletteColors('vivid'), yFormat = (v) => fmtVal(v), showArea = true } = {}) {
+function multiLineChartSVG(seriesList, { height = 300, width = 900, colors = paletteColors('vivid'), yFormat = (v) => fmtVal(v), showArea = true, type = 'line' } = {}) {
   const validLists = seriesList.map((s) => ({ name: s.name, map: new Map((s.points || []).filter((p) => p && p[1] != null && !Number.isNaN(Number(p[1]))).map((p) => [String(p[0]), Number(p[1])])) }));
   const dates = [...new Set(validLists.flatMap((s) => [...s.map.keys()]))].sort((a, b) => toTs(a) - toTs(b));
   if (dates.length < 2) return '<div class="muted" style="padding:30px 0">数据不足</div>';
   const vals = validLists.flatMap((s) => [...s.map.values()]);
   let min = Math.min(...vals), max = Math.max(...vals);
+  if (type === 'bar') { min = Math.min(0, min); max = Math.max(0, max); }
   if (min === max) { min -= 1; max += 1; }
   const pad = (max - min) * 0.08; min -= pad; max += pad;
   const m = { l: 58, r: 16, t: 16, b: 30 };
@@ -235,15 +236,28 @@ function multiLineChartSVG(seriesList, { height = 300, width = 900, colors = pal
     const anchor = i === 0 ? 'start' : i === 4 ? 'end' : 'middle';
     xticks.push(`<text x="${X(d).toFixed(1)}" y="${height - 8}" text-anchor="${anchor}" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">${esc(String(d).slice(0, 10))}</text>`);
   }
-  const lines = validLists.map((s, i) => {
-    const color = colors[i % colors.length];
-    const pts = dates.map((d) => [d, s.map.get(d)]).filter((p) => p[1] !== undefined);
-    if (pts.length < 2) return '';
-    const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
-    const area = showArea && pts.length > 1 ? `${d} L${X(pts[pts.length - 1][0]).toFixed(1)},${m.t + ph} L${X(pts[0][0]).toFixed(1)},${m.t + ph} Z` : '';
-    const last = pts[pts.length - 1];
-    return `${showArea ? `<path d="${area}" fill="${color}" opacity="0.08"/>` : ''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${i === 0 ? 2.2 : 1.7}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="3" fill="${color}"/>`;
-  }).join('');
+  const lines = type === 'bar'
+    ? dates.map((d, di) => {
+        const groupW = pw / dates.length;
+        const barW = Math.max(0.8, (groupW * 0.78) / validLists.length);
+        return validLists.map((s, si) => {
+          const v = s.map.get(d);
+          if (v == null) return '';
+          const color = colors[si % colors.length];
+          const x = m.l + di * groupW + groupW * 0.11 + si * barW;
+          const y0 = Y(0), y1 = Y(v);
+          return `<rect x="${x.toFixed(2)}" y="${Math.min(y0, y1).toFixed(1)}" width="${Math.max(0.6, barW - 0.5).toFixed(2)}" height="${Math.max(0.6, Math.abs(y1 - y0)).toFixed(1)}" fill="${color}" opacity="0.86"/>`;
+        }).join('');
+      }).join('')
+    : validLists.map((s, i) => {
+        const color = colors[i % colors.length];
+        const pts = dates.map((d) => [d, s.map.get(d)]).filter((p) => p[1] !== undefined);
+        if (pts.length < 2) return '';
+        const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+        const area = showArea && pts.length > 1 ? `${d} L${X(pts[pts.length - 1][0]).toFixed(1)},${m.t + ph} L${X(pts[0][0]).toFixed(1)},${m.t + ph} Z` : '';
+        const last = pts[pts.length - 1];
+        return `${showArea ? `<path d="${area}" fill="${color}" opacity="0.08"/>` : ''}<path d="${d}" fill="none" stroke="${color}" stroke-width="${i === 0 ? 2.2 : 1.7}" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="3" fill="${color}"/>`;
+      }).join('');
   const legend = validLists.map((s, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${esc(s.name)}</span>`).join('');
   return `<div class="multi-chart"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="多系列数据图">${grid.join('')}${xticks.join('')}${lines}</svg><div class="chart-legend">${legend}</div></div>`;
 }
@@ -1043,35 +1057,91 @@ function bindPortfolio() {
 }
 
 /* ---------- sources & about ---------- */
+const EXPLORE_PRESETS = [
+  { key: 'demographic', label: '人口转变', datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', chartType: 'area' },
+  { key: 'energy', label: '能源转型', datasetId: 'renewable-energy', range: 'ALL', palette: 'forest', chartType: 'area' },
+  { key: 'digital', label: '数字连接', datasetId: 'internet-users', range: 'ALL', palette: 'ocean', chartType: 'line' },
+  { key: 'daily', label: '日常生活', datasetId: 'clean-water', range: 'ALL', palette: 'sunset', chartType: 'bar' },
+  { key: 'inflation', label: '美国通胀', datasetId: 'us-cpi-yoy', range: '5Y', palette: 'vivid', chartType: 'line' },
+  { key: 'health', label: '全球健康', datasetId: 'infant-mortality', range: 'ALL', palette: 'sunset', chartType: 'area' }
+];
+let currentExploreSeries = [];
+
+function exploreRangeOptions(ind) {
+  return ind.frequency === 'annual' ? [['10Y', '近 10 年'], ['30Y', '近 30 年'], ['ALL', '全部年份']] : [['1Y', '1Y'], ['3Y', '3Y'], ['5Y', '5Y'], ['ALL', 'ALL']];
+}
+function normalizeExploreState(ind) {
+  const validRanges = exploreRangeOptions(ind).map(([k]) => k);
+  if (!validRanges.includes(state.explore.range)) state.explore.range = 'ALL';
+  const validTypes = ['line', 'area', 'bar'];
+  if (!validTypes.includes(state.explore.chartType)) state.explore.chartType = 'line';
+  if (!PALETTES[state.explore.palette]) state.explore.palette = 'vivid';
+  if (Array.isArray(state.explore.selectedSeries)) {
+    const keys = ind.series.map((s) => s.key);
+    state.explore.selectedSeries = state.explore.selectedSeries.filter((k) => keys.includes(k));
+    if (!state.explore.selectedSeries.length) state.explore.selectedSeries = null;
+  }
+}
+function syncExploreUrl() {
+  const params = new URLSearchParams();
+  params.set('dataset', state.explore.datasetId);
+  params.set('range', state.explore.range || 'ALL');
+  params.set('palette', state.explore.palette || 'vivid');
+  params.set('type', state.explore.chartType || 'area');
+  if (Array.isArray(state.explore.selectedSeries) && state.explore.selectedSeries.length) params.set('series', state.explore.selectedSeries.join(','));
+  try { history.replaceState(null, '', `#/explore?${params.toString()}`); } catch {}
+}
+function exploreCsv() {
+  const ind = state.macro.indicators.find((i) => i.id === state.explore.datasetId) || state.macro.indicators[0];
+  if (!ind || !currentExploreSeries.length) return;
+  const dates = [...new Set(currentExploreSeries.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => toTs(a) - toTs(b));
+  const maps = currentExploreSeries.map((s) => new Map(s.points.map((p) => [p[0], p[1]])));
+  const header = ['date', ...currentExploreSeries.map((s) => `"${String(s.name).replace(/"/g, '""')}"`)].join(',');
+  const rows = dates.map((d) => [d, ...maps.map((m) => (m.has(d) ? m.get(d) : ''))].join(','));
+  const blob = new Blob([`\ufeff${header}\n${rows.join('\n')}\n`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `51invest-${ind.id}-${state.explore.range || 'all'}-${state.explore.chartType}.csv`;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+  toast('已导出 CSV');
+}
+
 function viewExplore() {
   const inds = state.macro.indicators;
   const groups = [...new Set(inds.map((i) => i.group))];
   const current = inds.find((i) => i.id === state.explore.datasetId) || inds[0];
+  normalizeExploreState(current);
   const options = groups.map((g) => `<optgroup label="${esc(groupLabel(g))}">${inds.filter((i) => i.group === g).map((i) => `<option value="${esc(i.id)}"${i.id === current.id ? ' selected' : ''}>${esc(i.titleZh)}</option>`).join('')}</optgroup>`).join('');
-  const isAnnual = current.frequency === 'annual';
-  const ranges = isAnnual ? [['10Y', '近 10 年'], ['30Y', '近 30 年'], ['ALL', '全部年份']] : [['1Y', '1Y'], ['3Y', '3Y'], ['5Y', '5Y'], ['ALL', 'ALL']];
+  const ranges = exploreRangeOptions(current);
   const palettes = [['vivid', '彩虹'], ['ocean', '海洋'], ['sunset', '暖霞'], ['forest', '森林']];
-  const quickIds = ['life-expectancy', 'population-growth', 'co2-per-capita', 'internet-users', 'urbanization', 'fertility-rate', 'forest-area', 'renewable-energy', 'electricity-access', 'clean-water', 'population-total'];
+  const types = [['line', '折线'], ['area', '面积'], ['bar', '柱状']];
+  const selected = state.explore.selectedSeries || current.series.map((s) => s.key);
+  const quickIds = ['life-expectancy', 'population-growth', 'co2-per-capita', 'internet-users', 'infant-mortality', 'population-65-plus', 'health-expenditure-gdp', 'tertiary-enrollment', 'rd-expenditure-gdp', 'air-pollution-pm25', 'food-production', 'mobile-subscriptions', 'fertility-rate', 'forest-area', 'renewable-energy', 'clean-water'];
   const theInd = (id) => inds.find((i) => i.id === id);
   return `
     <div class="page-head">
       <div>
         <div class="eyebrow">Data Studio · Interactive</div>
         <h1 class="page-title">数据画板</h1>
-        <p class="page-sub">选一个数据集、区间和配色，马上生成一张可读的图。所有计算都在浏览器本地完成，数据来自观象台合并快照；不构成投资建议。</p>
+        <p class="page-sub">选数据集、系列、区间、图型和配色，马上生成一张可读的图；还可以复制分享链接或导出 CSV。所有计算都在浏览器本地完成，数据来自观象台合并快照；不构成投资建议。</p>
       </div>
       <div class="page-head-right"><span class="pill pill-data">${inds.length} 个数据集</span></div>
     </div>
+    <div class="explore-presets" id="explorePresets">${EXPLORE_PRESETS.map((preset) => `<button type="button" class="chip" data-epreset="${preset.key}">${preset.label}</button>`).join('')}</div>
     <div class="explore-layout">
       <div class="card explore-controls" id="exploreControls">
         <div class="control-label">数据集</div>
         <select class="input" id="exploreDataset" aria-label="选择数据集">${options}</select>
+        ${current.series.length > 1 ? `<div class="control-label">系列（可多选）</div><div class="chip-row" id="exploreSeries">${current.series.map((s) => `<button type="button" class="chip ${selected.includes(s.key) ? 'active' : ''}" data-skey="${esc(s.key)}">${esc(s.nameZh || s.key)}</button>`).join('')}</div>` : ''}
         <div class="control-label">时间区间</div>
         <div class="chip-row" id="exploreRanges">${ranges.map(([k, label]) => `<button type="button" class="chip ${state.explore.range === k ? 'active' : ''}" data-erange="${k}">${label}</button>`).join('')}</div>
+        <div class="control-label">图表类型</div>
+        <div class="chip-row" id="exploreTypes">${types.map(([k, label]) => `<button type="button" class="chip ${state.explore.chartType === k ? 'active' : ''}" data-etype="${k}">${label}</button>`).join('')}</div>
         <div class="control-label">配色</div>
         <div class="chip-row" id="explorePalettes">${palettes.map(([k, label]) => `<button type="button" class="chip ${state.explore.palette === k ? 'active' : ''}" data-epalette="${k}">${label}</button>`).join('')}</div>
-        <div class="control-label">显示</div>
-        <button type="button" class="btn btn-sm ${state.explore.area ? 'btn-primary' : ''}" id="exploreAreaToggle">面积填充：${state.explore.area ? '开' : '关'}</button>
+        <div class="explore-tools"><button type="button" class="btn btn-sm" id="exploreShare">复制分享链接</button><button type="button" class="btn btn-sm" id="exploreExportCsv">导出 CSV</button></div>
       </div>
       <div class="card explore-stage">
         <div class="card-title"><span id="exploreTitle">${esc(current.titleZh)}</span><span class="tag muted">${esc(groupLabel(current.group))} · ${esc(current.frequency || '')}</span></div>
@@ -1085,30 +1155,35 @@ function viewExplore() {
 function renderExploreChart() {
   const ind = state.macro.indicators.find((i) => i.id === state.explore.datasetId) || state.macro.indicators[0];
   if (!ind) return;
+  normalizeExploreState(ind);
   const isAnnual = ind.frequency === 'annual';
   let seriesList;
   if (isAnnual) {
     const latestYear = Math.max(...ind.series.flatMap((s) => s.points.map((p) => Number(p[0])).filter(Number.isFinite)));
-    const range = state.explore.range || 'ALL';
-    const cutoff = range === '10Y' ? latestYear - 10 : range === '30Y' ? latestYear - 30 : null;
-    seriesList = ind.series.map((s) => ({ name: s.nameZh || s.key, points: s.points.filter((p) => p[1] != null && (cutoff == null || Number(p[0]) >= cutoff)) }));
+    const cutoff = state.explore.range === '10Y' ? latestYear - 10 : state.explore.range === '30Y' ? latestYear - 30 : null;
+    seriesList = ind.series.map((s) => ({ key: s.key, name: s.nameZh || s.key, points: s.points.filter((p) => p[1] != null && (cutoff == null || Number(p[0]) >= cutoff)) }));
   } else {
     const s = ind.series[0];
     const all = s.points.filter((p) => p[1] != null);
     const last = toTs(all[all.length - 1][0]);
     const days = state.explore.range === '1Y' ? 365 : state.explore.range === '3Y' ? 1095 : state.explore.range === '5Y' ? 1826 : 99999;
-    seriesList = [{ name: s.nameZh || s.key || ind.titleZh, points: state.explore.range === 'ALL' ? all : all.filter((p) => toTs(p[0]) >= last - days * 86400000) }];
+    seriesList = [{ key: s.key, name: s.nameZh || s.key || ind.titleZh, points: state.explore.range === 'ALL' ? all : all.filter((p) => toTs(p[0]) >= last - days * 86400000) }];
   }
+  if (Array.isArray(state.explore.selectedSeries) && state.explore.selectedSeries.length) {
+    const filtered = seriesList.filter((s) => state.explore.selectedSeries.includes(s.key));
+    if (filtered.length) seriesList = filtered;
+  }
+  currentExploreSeries = seriesList;
   const colors = paletteColors(state.explore.palette);
   const box = $('#exploreChart');
-  if (box) box.innerHTML = multiLineChartSVG(seriesList, { height: 310, colors, yFormat: (v) => fmtVal(v), showArea: state.explore.area });
-  const st = seriesStats(ind);
+  if (box) box.innerHTML = multiLineChartSVG(seriesList, { height: 310, colors, yFormat: (v) => fmtVal(v), showArea: state.explore.chartType === 'area', type: state.explore.chartType });
+  const st = seriesStats({ ...ind, series: [{ points: seriesList[0]?.points || [] }] });
   const meta = $('#exploreMeta');
   if (meta) meta.innerHTML = `
     <div class="explore-stats">
-      <div><span>最新值 · ${esc(ind.series[0]?.nameZh || '主序列')}</span><b>${esc(fmtVal(st.latest?.[1]))} <small>${esc(ind.unitZh || '')}</small></b></div>
+      <div><span>最新值 · ${esc(seriesList[0]?.name || '主序列')}</span><b>${esc(fmtVal(st.latest?.[1]))} <small>${esc(ind.unitZh || '')}</small></b></div>
       <div><span>最新年份 / 日期</span><b>${esc(st.latest?.[0] || '—')}</b></div>
-      <div><span>数据点</span><b>${seriesList.reduce((n, s) => n + s.points.length, 0)}</b></div>
+      <div><span>可见数据点</span><b>${seriesList.reduce((n, s) => n + s.points.length, 0)}</b></div>
       <div><span>来源</span><b>${esc(ind.sourceZh || '')}</b></div>
     </div>
     <p class="explore-note">${esc(ind.shortZh || '')}</p>
@@ -1119,36 +1194,74 @@ function renderExploreChart() {
   const title = $('#exploreTitle');
   if (title) title.textContent = ind.titleZh;
 }
+function rerenderExplore() {
+  const view = $('#view');
+  view.innerHTML = viewExplore();
+  bindGlobalOpeners(view);
+  bindExplore();
+  renderWatch();
+}
+function setExploreDataset(id) {
+  state.explore.datasetId = id;
+  state.explore.range = 'ALL';
+  state.explore.selectedSeries = null;
+  syncExploreUrl();
+  rerenderExplore();
+}
 function bindExplore() {
   renderExploreChart();
+  syncExploreUrl();
   const select = $('#exploreDataset');
-  if (select) select.addEventListener('change', () => {
-    state.explore.datasetId = select.value;
-    state.explore.range = 'ALL';
-    renderRoute();
-  });
+  if (select) select.addEventListener('change', () => setExploreDataset(select.value));
+  $$('#exploreSeries [data-skey]').forEach((b) => b.addEventListener('click', () => {
+    const ind = state.macro.indicators.find((i) => i.id === state.explore.datasetId);
+    if (!ind) return;
+    const allKeys = ind.series.map((s) => s.key);
+    let selected = Array.isArray(state.explore.selectedSeries) ? [...state.explore.selectedSeries] : [...allKeys];
+    const key = b.dataset.skey;
+    if (selected.includes(key)) {
+      if (selected.length === 1) { toast('至少保留一个系列'); return; }
+      selected = selected.filter((k) => k !== key);
+    } else selected.push(key);
+    state.explore.selectedSeries = selected.length === allKeys.length ? null : selected;
+    $$('#exploreSeries [data-skey]').forEach((x) => x.classList.toggle('active', (state.explore.selectedSeries || allKeys).includes(x.dataset.skey)));
+    syncExploreUrl();
+    renderExploreChart();
+  }));
   $$('#exploreRanges [data-erange]').forEach((b) => b.addEventListener('click', () => {
     state.explore.range = b.dataset.erange;
     $$('#exploreRanges .chip').forEach((x) => x.classList.toggle('active', x === b));
-    renderExploreChart();
+    syncExploreUrl(); renderExploreChart();
+  }));
+  $$('#exploreTypes [data-etype]').forEach((b) => b.addEventListener('click', () => {
+    state.explore.chartType = b.dataset.etype;
+    $$('#exploreTypes .chip').forEach((x) => x.classList.toggle('active', x === b));
+    syncExploreUrl(); renderExploreChart();
   }));
   $$('#explorePalettes [data-epalette]').forEach((b) => b.addEventListener('click', () => {
     state.explore.palette = b.dataset.epalette;
     $$('#explorePalettes .chip').forEach((x) => x.classList.toggle('active', x === b));
-    renderExploreChart();
+    syncExploreUrl(); renderExploreChart();
   }));
-  const areaBtn = $('#exploreAreaToggle');
-  if (areaBtn) areaBtn.addEventListener('click', () => {
-    state.explore.area = !state.explore.area;
-    areaBtn.textContent = `面积填充：${state.explore.area ? '开' : '关'}`;
-    areaBtn.classList.toggle('btn-primary', state.explore.area);
-    renderExploreChart();
+  $$('#explorePresets [data-epreset]').forEach((b) => b.addEventListener('click', () => {
+    const preset = EXPLORE_PRESETS.find((item) => item.key === b.dataset.epreset);
+    if (!preset) return;
+    state.explore.datasetId = preset.datasetId;
+    state.explore.range = preset.range;
+    state.explore.palette = preset.palette;
+    state.explore.chartType = preset.chartType;
+    state.explore.selectedSeries = null;
+    syncExploreUrl(); rerenderExplore();
+  }));
+  const shareBtn = $('#exploreShare');
+  if (shareBtn) shareBtn.addEventListener('click', async () => {
+    const url = location.href;
+    try { await navigator.clipboard.writeText(url); toast('已复制分享链接'); }
+    catch { toast('请复制地址栏中的链接'); }
   });
-  $$('[data-quick-dataset]').forEach((b) => b.addEventListener('click', () => {
-    state.explore.datasetId = b.dataset.quickDataset;
-    state.explore.range = 'ALL';
-    renderRoute();
-  }));
+  const csvBtn = $('#exploreExportCsv');
+  if (csvBtn) csvBtn.addEventListener('click', exploreCsv);
+  $$('[data-quick-dataset]').forEach((b) => b.addEventListener('click', () => setExploreDataset(b.dataset.quickDataset)));
 }
 
 function viewSources() {
@@ -1208,7 +1321,15 @@ function renderRoute() {
   let html = '', after = null;
   let navKey = path.split('/')[1] || 'overview';
   if (path === '/overview') { html = viewOverview(); after = bindOverview; }
-  else if (path === '/explore') { const ds = params.get('dataset'); if (ds) state.explore.datasetId = ds; state.explore.range = state.explore.range || 'ALL'; html = viewExplore(); after = bindExplore; navKey = 'explore'; }
+  else if (path === '/explore') {
+    const ds = params.get('dataset');
+    if (ds) { state.explore.datasetId = ds; state.explore.selectedSeries = null; }
+    const rg = params.get('range'); if (rg) state.explore.range = rg;
+    const pl = params.get('palette'); if (pl) state.explore.palette = pl;
+    const tp = params.get('type'); if (tp) state.explore.chartType = tp;
+    if (params.has('series')) state.explore.selectedSeries = params.get('series').split(',').filter(Boolean);
+    html = viewExplore(); after = bindExplore; navKey = 'explore';
+  }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/companies') { html = viewCompanies(); after = bindCompanies; }
   else if (path.startsWith('/company/')) { const t = decodeURIComponent(path.slice('/company/'.length)).toUpperCase(); html = viewCompany(t); after = () => bindCompany(t); navKey = 'companies'; }

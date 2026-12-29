@@ -36,6 +36,16 @@ await page.locator('[data-epalette="ocean"]').click();
 await page.locator('#exploreDataset').selectOption('co2-per-capita');
 await page.waitForSelector('#exploreChart svg');
 console.log('explore co2 title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count());
+await page.locator('#exploreTypes [data-etype="bar"]').click();
+await page.waitForSelector('#exploreChart svg rect');
+const seriesBefore = await page.locator('#exploreChart .chart-legend span').count();
+await page.locator('#exploreSeries [data-skey="usa"]').click();
+const seriesAfter = await page.locator('#exploreChart .chart-legend span').count();
+const exploreHash = await page.evaluate(() => location.hash);
+console.log('explore bar series', seriesBefore, '->', seriesAfter, '| hash', exploreHash);
+await page.locator('#explorePresets [data-epreset="energy"]').click();
+await page.waitForSelector('#exploreChart svg');
+console.log('explore preset title', await page.locator('#exploreTitle').innerText());
 await page.screenshot({ path: path.join(out, '03b-explore.png'), fullPage: true });
 
 await page.goto(base + '#/companies', { waitUntil: 'networkidle' });

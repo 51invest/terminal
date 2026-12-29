@@ -48,32 +48,18 @@ await page.waitForSelector('#exploreChart svg');
 console.log('explore preset title', await page.locator('#exploreTitle').innerText());
 await page.screenshot({ path: path.join(out, '03b-explore.png'), fullPage: true });
 
-await page.goto(base + '#/companies', { waitUntil: 'networkidle' });
-await page.waitForSelector('#companyGrid .company-card');
-console.log('company cards', await page.locator('#companyGrid .company-card').count());
-await page.screenshot({ path: path.join(out, '04-companies.png'), fullPage: true });
-await page.goto(base + '#/company/AAPL', { waitUntil: 'networkidle' });
-await page.waitForSelector('#companyChart svg');
-console.log('AAPL title', await page.locator('.company-title-row h1').innerText());
-console.log('AAPL kpis', await page.locator('.kpi-value').allInnerTexts());
-await page.screenshot({ path: path.join(out, '05-company-aapl.png'), fullPage: true });
-
-await page.goto(base + '#/compare?a=AAPL&b=MSFT&metric=revenue', { waitUntil: 'networkidle' });
-await page.waitForSelector('#compareChart svg');
-console.log('compare title', await page.locator('.card-title').first().innerText(), 'rows', await page.locator('#compareTable tbody tr').count(), 'index base', await page.locator('#compareTable tbody tr').first().locator('td').nth(2).innerText());
-await page.selectOption('#compareMetric', 'netIncome');
-await page.waitForTimeout(200);
-console.log('compare metric', await page.locator('#compareMetric').inputValue(), 'hash', await page.evaluate(() => location.hash));
-await page.screenshot({ path: path.join(out, '05b-compare.png'), fullPage: true });
-
-await page.goto(base + '#/valuation?ticker=AAPL', { waitUntil: 'networkidle' });
+await page.goto(base + '#/valuation', { waitUntil: 'networkidle' });
 await page.waitForSelector('#dcfResult .big-result');
 const v1 = await page.locator('#dcfResult .big-result').innerText();
 await page.locator('#dcfGrowth').fill('12');
 const v2 = await page.locator('#dcfResult .big-result').innerText();
-console.log('DCF AAPL value', v1, '-> after growth 12%', v2, 'changed', v1 !== v2);
-console.log('DCF select', await page.locator('#dcfCompany').inputValue());
+console.log('DCF custom value', v1, '-> after growth 12%', v2, 'changed', v1 !== v2, 'company select exists', await page.locator('#dcfCompany').count());
 await page.screenshot({ path: path.join(out, '06-valuation-dcf.png'), fullPage: true });
+
+await page.goto(base + '#/companies', { waitUntil: 'networkidle' });
+console.log('removed companies route fallback hash', await page.evaluate(() => location.hash), 'nav companies', await page.locator('#mainNav [data-nav="companies"]').count());
+await page.goto(base + '#/compare', { waitUntil: 'networkidle' });
+console.log('removed compare route fallback hash', await page.evaluate(() => location.hash));
 
 await page.goto(base + '#/valuation?tab=bond', { waitUntil: 'networkidle' });
 await page.waitForSelector('#bondResult .big-result');

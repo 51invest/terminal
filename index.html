@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
   <meta name="googlebot" content="noindex, nofollow" />
   <title>51invest Terminal · 研究终端（实验版）</title>
-  <meta name="description" content="51invest 研究终端实验版：宏观指标、SEC 财报、估值与组合风险工具。" />
+  <meta name="description" content="51invest 研究终端实验版：宏观与生活数据、世界切片画板、另类数据洞察与教学测算工具。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b42335'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='30' font-weight='700' fill='white' text-anchor='middle'%3E51%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,9 +16,9 @@
       <span class="brand-mark">51</span>
       <span class="brand-text"><strong>51invest</strong><span class="brand-sub">TERMINAL <em>LAB</em></span></span>
     </a>
-    <button class="search-trigger" id="searchTrigger" type="button" aria-label="搜索指标、公司或工具">
+    <button class="search-trigger" id="searchTrigger" type="button" aria-label="搜索指标或工具">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>搜索指标、公司、工具…</span>
+      <span>搜索指标、工具…</span>
       <kbd>Ctrl K</kbd>
     </button>
     <div class="topbar-right">
@@ -37,7 +37,6 @@
         <a href="#/overview" data-nav="overview"><span class="nav-ico">◈</span><span>总览</span><small>Overview</small></a>
         <a href="#/explore" data-nav="explore"><span class="nav-ico">✺</span><span>数据画板</span><small>Explore</small></a>
         <a href="#/macro" data-nav="macro"><span class="nav-ico">≋</span><span>宏观指标</span><small>Macro</small></a>
-        <a href="#/companies" data-nav="companies"><span class="nav-ico">▤</span><span>公司财报</span><small>Companies</small></a>
         <a href="#/valuation" data-nav="valuation"><span class="nav-ico">ƒ</span><span>估值工具</span><small>Valuation</small></a>
         <a href="#/portfolio" data-nav="portfolio"><span class="nav-ico">◔</span><span>组合实验室</span><small>Portfolio</small></a>
         <a href="#/sources" data-nav="sources"><span class="nav-ico">◎</span><span>数据来源</span><small>Data</small></a>
@@ -60,7 +59,7 @@
 
   <footer class="page-foot">
     <span>51invest Terminal Lab · 实验原型</span>
-    <span>数据：51invest 数据观象台快照（宏观 + 世界银行主题数据） / SEC EDGAR（公司财报）</span>
+    <span>数据：51invest 数据观象台快照（宏观 + 世界银行主题与生活数据）</span>
     <span>仅供研究与学习，不构成投资建议</span>
   </footer>
 
@@ -77,7 +76,7 @@
     <div class="palette" role="dialog" aria-modal="true" aria-label="命令搜索">
       <div class="palette-input-wrap">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <input id="paletteInput" type="search" placeholder="搜索指标 / 公司 / 工具…" autocomplete="off" />
+        <input id="paletteInput" type="search" placeholder="搜索指标 / 工具…" autocomplete="off" />
         <kbd>ESC</kbd>
       </div>
       <div id="paletteResults" class="palette-results"></div>

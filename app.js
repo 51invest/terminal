@@ -42,7 +42,7 @@ state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20261230f';
+const DATA_VER = '20261230h';
 
 /* ---------- R82: URL state & share helpers ---------- */
 function updateHashQuery(path, params) {
@@ -569,43 +569,79 @@ function viewOverview() {
     return `<tr class="clickable" data-open-ind="${esc(id)}"><td>${esc(ind.titleZh)}</td><td class="num">${esc(fmtVal(st.latest?.[1]))} <span class="muted">${esc(ind.unitZh)}</span></td><td class="num ${trendClass(st.changeAbs)}">${esc(pctChange(ind, st))}</td></tr>`;
   }).join('');
 
+  const snapshot = esc(state.macro.snapshotId);
+  const statusItems = [
+    ['DATASET', `${inds.length} indicators`],
+    ['SNAPSHOT', snapshot],
+    ['VIEWS', '11 routes'],
+    ['MODE', 'research · public beta']
+  ];
+
   return `
-    <div class="page-head">
-      <div>
-        <div class="eyebrow">Terminal Lab · Snapshot ${esc(state.macro.snapshotId)}</div>
-        <h1 class="page-title">研究终端</h1>
-        <p class="page-sub">把宏观周期、世界切片与另类数据放在一个屏幕里。数据来自 51invest 经济数据观象台快照；不含实时行情，不构成投资建议。</p>
-      </div>
-      <div class="page-head-right">
-        <button class="btn btn-primary" type="button" data-go="#/explore">打开数据画板 ✺</button>
-        <a class="btn" href="#/explore">打开数据画板 ✺</a>
-      </div>
-    </div>
-    <div class="ticker-strip">${tickers}</div>
-    <div class="two-col">
-      <div class="card">
-        <div class="card-title"><span>市场焦点 · 美国 10 年期国债收益率</span><div class="range-row" id="focusRange"><button data-range="1Y">1Y</button><button data-range="3Y" class="active">3Y</button><button data-range="5Y">5Y</button><button data-range="ALL">ALL</button></div></div>
-        <div class="chart-box" id="focusChart"><div class="chart-tip"></div></div>
-        <div class="muted" style="font-size:11px;margin-top:8px">${esc(byId['us-10y']?.sourceZh || '')} · 快照 ${esc(state.macro.snapshotId)}</div>
-      </div>
-      <div class="card">
-        <div class="card-title"><span>关键读数</span><a class="more" href="#/macro">全部 ${inds.length} 项 →</a></div>
-        <div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>指标</th><th class="num">最新</th><th class="num">近1年</th></tr></thead><tbody>${overviewRows}</tbody></table></div>
-        <div class="notice" style="margin-top:12px"><strong>提示：</strong>所有数值来自观象台合并快照（最新 ${esc(state.macro.snapshotId)}），点击任意行查看历史走势、口径与局限。</div>
-      </div>
-    </div>
+    <div class="terminal-home">
+      <section class="term-window" aria-labelledby="termTitle">
+        <div class="term-bar">
+          <span class="term-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="term-bar-title">visitor@51invest-terminal: ~ / overview</span>
+          <span class="term-bar-meta">tty0 · utf-8 · ${snapshot}</span>
+        </div>
+        <div class="term-body">
+          <div class="term-hero">
+            <div class="term-hero-copy">
+              <p class="term-kicker"><span class="term-prompt-mark">$</span> whoami <span class="term-sep">→</span> 51invest research terminal <em>// 公开测试版 · beta</em></p>
+              <h1 class="page-title term-title" id="termTitle">研究终端<span class="term-cursor" aria-hidden="true">▋</span></h1>
+              <p class="page-sub">把宏观周期、世界切片与另类数据放进一个命令行研究台。数据来自 51invest 经济数据观象台快照；不含实时行情，不构成投资建议。</p>
+            </div>
+            <div class="term-status" aria-label="终端状态">
+              ${statusItems.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}
+            </div>
+          </div>
+          <form class="term-command" id="termCommandForm" autocomplete="off">
+            <label class="term-command-label" for="termCommandInput"><span class="term-user">visitor@51invest</span><span class="term-path">:~$</span></label>
+            <input id="termCommandInput" name="command" type="text" spellcheck="false" autocomplete="off" placeholder="/dataset us-10y  ·  /compare 通胀  ·  /room debt-growth-mirror  ·  help" aria-label="终端命令输入，例如 /dataset us-10y" />
+            <button type="submit" class="term-run" aria-label="执行命令">↵ run</button>
+          </form>
+          <div class="term-chips" aria-label="快捷命令">
+            <button type="button" class="term-chip" data-term-cmd="/dataset us-10y">/dataset us-10y</button>
+            <button type="button" class="term-chip" data-term-cmd="/compare 通胀">/compare 通胀</button>
+            <button type="button" class="term-chip" data-term-cmd="/room debt-growth-mirror">/room debt-growth-mirror</button>
+            <button type="button" class="term-chip" data-term-cmd="status">status</button>
+            <button type="button" class="term-chip" data-term-cmd="ls">ls</button>
+            <button type="button" class="term-chip" data-term-cmd="help">help</button>
+          </div>
+          <div class="term-output" id="termOutput" role="log" aria-live="polite" hidden></div>
+        </div>
+      </section>
 
-    <div class="section-head"><h2>核心指标</h2><a class="more" href="#/macro">进入宏观工作台 →</a></div>
-    <div class="ind-grid">${featuredCards}</div>
+      <div class="term-strip-label"><span>MARKET TAPE</span><span class="muted">点击任一项打开指标详情 · ${inds.length} 项可用</span></div>
+      <div class="ticker-strip">${tickers}</div>
 
-    <div class="section-head" style="margin-top:26px"><h2>世界切片 · 不只是经济</h2><a class="more" href="#/explore">打开数据画板 ✺</a></div>
-    <div class="ind-grid">${['life-expectancy', 'co2-per-capita', 'internet-users', 'population-growth'].map((id, i) => { const ind = byId[id]; return ind ? indCardHTML(ind, i + 1) : ''; }).join('')}</div>
+      <div class="two-col term-panels">
+        <div class="card term-panel">
+          <div class="card-title term-panel-title"><span><span class="term-sig">┌─</span> FOCUS <span class="muted">/ 美国 10 年期国债收益率</span></span><div class="range-row" id="focusRange"><button data-range="1Y">1Y</button><button data-range="3Y" class="active">3Y</button><button data-range="5Y">5Y</button><button data-range="ALL">ALL</button></div></div>
+          <div class="chart-box" id="focusChart"><div class="chart-tip"></div></div>
+          <div class="term-panel-note">${esc(byId['us-10y']?.sourceZh || '')} · 快照 ${snapshot}</div>
+        </div>
+        <div class="card term-panel">
+          <div class="card-title term-panel-title"><span><span class="term-sig">┌─</span> KEY READINGS</span><a class="more" href="#/macro">全部 ${inds.length} 项 →</a></div>
+          <div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>指标</th><th class="num">最新</th><th class="num">近1年</th></tr></thead><tbody>${overviewRows}</tbody></table></div>
+          <div class="term-panel-note"><span class="term-prompt-mark">#</span> 所有数值来自观象台合并快照（最新 ${snapshot}），点击任意行查看历史走势、口径与局限。</div>
+        </div>
+      </div>
 
-    <div class="section-head" style="margin-top:26px"><h2>研究工具</h2></div>
-    <div class="grid grid-3">
-      <a class="card flat" href="#/explore" style="display:block"><div class="card-title">数据画板 <span class="tag muted">Data Studio →</span></div><div class="muted" style="font-size:12px">选择任一项宏观、生活、环境与日常指标，切换区间、配色与图型，导出 CSV 或复制分享链接。</div></a>
-      <a class="card flat" href="#/valuation" style="display:block"><div class="card-title">DCF 教育测算器 <span class="tag muted">Valuation →</span></div><div class="muted" style="font-size:12px">用自定义营收、利润率、增速与折现率假设做五年现金流教学测算与敏感性分析。</div></a>
-      <a class="card flat" href="#/portfolio" style="display:block"><div class="card-title">组合风险实验室 <span class="tag muted">Portfolio lab →</span></div><div class="muted" style="font-size:12px">用历史日频数据调整资产权重，查看年化收益、波动、最大回撤、夏普与相关性。</div></a>
+      <div class="section-head term-section-head"><h2><span class="term-sig">$</span> 核心指标 <span class="muted">/ watchlist</span></h2><a class="more" href="#/macro">进入宏观工作台 →</a></div>
+      <div class="ind-grid">${featuredCards}</div>
+
+      <div class="section-head term-section-head"><h2><span class="term-sig">$</span> 世界切片 <span class="muted">/ not only macro</span></h2><a class="more" href="#/explore">打开数据画板 ↗</a></div>
+      <div class="ind-grid">${['life-expectancy', 'co2-per-capita', 'internet-users', 'population-growth'].map((id, i) => { const ind = byId[id]; return ind ? indCardHTML(ind, i + 1) : ''; }).join('')}</div>
+
+      <div class="section-head term-section-head"><h2><span class="term-sig">$</span> 研究工具 <span class="muted">/ commands</span></h2><span class="term-hint">也可以直接在上面的命令行输入 /help</span></div>
+      <div class="grid grid-3 term-tools">
+        <a class="card flat term-tool" href="#/explore"><span class="term-tool-cmd">$ open explore</span><div class="card-title">数据画板 <span class="tag muted">Data Studio →</span></div><div class="muted" style="font-size:12px">选择任一项宏观、生活、环境与日常指标，切换区间、配色与图型，导出 CSV 或复制分享链接。</div></a>
+        <a class="card flat term-tool" href="#/valuation"><span class="term-tool-cmd">$ open valuation</span><div class="card-title">DCF 教育测算器 <span class="tag muted">Valuation →</span></div><div class="muted" style="font-size:12px">用自定义营收、利润率、增速与折现率假设做五年现金流教学测算与敏感性分析。</div></a>
+        <a class="card flat term-tool" href="#/portfolio"><span class="term-tool-cmd">$ open portfolio</span><div class="card-title">组合风险实验室 <span class="tag muted">Portfolio lab →</span></div><div class="muted" style="font-size:12px">用历史日频数据调整资产权重，查看年化收益、波动、最大回撤、夏普与相关性。</div></a>
+      </div>
+      <div class="term-endline"><span class="term-user">visitor@51invest</span><span class="term-path">:~$</span> <span class="muted">数据来自公开来源快照 · 仅供研究与学习 · 不构成投资建议</span><span class="term-cursor" aria-hidden="true">▋</span></div>
     </div>`;
 }
 
@@ -627,6 +663,78 @@ async function bindOverview() {
     $$('#focusRange button').forEach((x) => x.classList.remove('active'));
     b.classList.add('active'); show(b.dataset.range);
   }));
+
+  // R85: inline terminal prompt on the overview page.
+  const form = $('#termCommandForm');
+  const input = $('#termCommandInput');
+  const out = $('#termOutput');
+  if (!form || !input || !out) return;
+  const line = (text, cls = 'term-line-out') => {
+    const div = document.createElement('div');
+    div.className = `term-line ${cls}`;
+    div.textContent = text;
+    out.appendChild(div);
+    out.scrollTop = out.scrollHeight;
+  };
+  const echo = (text) => {
+    const div = document.createElement('div');
+    div.className = 'term-line term-line-cmd';
+    const prompt = document.createElement('span');
+    prompt.className = 'term-line-prompt';
+    prompt.textContent = 'visitor@51invest:~$ ';
+    div.appendChild(prompt);
+    div.appendChild(document.createTextNode(text));
+    out.appendChild(div);
+  };
+  const runLine = (raw) => {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    out.hidden = false;
+    echo(text);
+    const parts = text.replace(/^\//, '').split(/\s+/);
+    const head = parts[0].toLowerCase();
+    const arg = parts.slice(1).join(' ').trim();
+    if (head === 'clear') { out.innerHTML = ''; out.hidden = true; return; }
+    if (head === 'status') {
+      line(`snapshot ${state.macro.snapshotId} · dataset ${state.macro.indicators.length} indicators · routes 11 · forecasts 0`);
+      line('mode: research-only · public beta · no realtime data · local-only preferences', 'term-line-dim');
+      return;
+    }
+    if (head === 'ls') {
+      line('overview  explore  world  pairing  rooms  curiosities  macro  valuation  portfolio  sources  about');
+      line('next: open explore · /dataset us-10y · /compare 通胀 · /room debt-growth-mirror', 'term-line-dim');
+      return;
+    }
+    if (head === 'theme') {
+      const btn = $('#themeToggle'); if (btn) btn.click();
+      line('theme toggled (saved in this browser only)');
+      return;
+    }
+    if (head === 'open') {
+      const target = { overview: '#/overview', explore: '#/explore', world: '#/world', pairing: '#/pairing', rooms: '#/rooms', curiosities: '#/curiosities', macro: '#/macro', valuation: '#/valuation', portfolio: '#/portfolio', sources: '#/sources', about: '#/about' }[arg.toLowerCase()];
+      if (target) { line(`→ ${target}`); location.hash = target; return; }
+      line(`open: unknown view "${arg}". try: ls`, 'term-line-err');
+      return;
+    }
+    if (head === 'help') {
+      line('commands: /dataset <id> · /compare <kw> · /room <slug> · /source <kw> · /curiosities [kw] · /help · status · ls · open <view> · theme · clear');
+      line('keyboard: / command palette · Ctrl K search · ? shortcuts · Esc close', 'term-line-dim');
+      return;
+    }
+    if (!text.startsWith('/')) {
+      line(`command not found: ${text}. try: help`, 'term-line-err');
+      return;
+    }
+    line(`→ dispatch ${text}`);
+    runCommand(text);
+  };
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const value = input.value;
+    input.value = '';
+    runLine(value);
+  });
+  $$('[data-term-cmd]').forEach((btn) => btn.addEventListener('click', () => runLine(btn.dataset.termCmd || '')));
 }
 
 function indCardHTML(ind, colorIndex = 0) {
@@ -1579,7 +1687,7 @@ function viewAbout() {
         <ul style="font-size:12.5px;color:var(--secondary);padding-left:18px;margin:0">
           <li style="margin-bottom:6px">所有估值计算器（DCF、债券、组合）都是基于假设的教学测算，<strong>不是投资建议、不是目标价、不是收益预测</strong>。</li>
           <li style="margin-bottom:6px">宏观与主题数据为观象台合并快照（最新 ${state.macro.snapshotId}，含 2026-12-22、2026-12-29 与 2026-12-30 多期）；不再包含公司财报数据，所有内容只围绕宏观、日常生活与另类数据洞察。</li>
-          <li style="margin-bottom:6px">本页已设置 noindex/nofollow 与 robots 禁止抓取，未从 51invest 主站链接；仅用于小范围测试。</li>
+          <li style="margin-bottom:6px">本页为 51invest 公开测试版研究终端，已纳入全站导航；数据与计算仅供学习研究，不构成投资建议。</li>
           <li>正式版本若推进，将在 51invest 既有设计规范、法务与来源台账体系内重建，并逐项补齐数据许可与审核记录。</li>
         </ul>
       </div>

@@ -36,6 +36,17 @@ assert.ok(readyMs < 1500, `first screen interactive ${readyMs}ms < 1500ms`);
 assert.equal(macroFetch.length, 0, 'no full macro.json downloaded on first load');
 assert.ok(dataReqs.includes('catalog.json'), 'catalog.json requested');
 assert.ok(dataReqs.some((x) => x.startsWith('series/')), 'series shard requested on demand');
+// R85: terminal-style overview prompt works locally
+await page.waitForSelector('#termCommandForm');
+await page.fill('#termCommandInput', 'status');
+await page.press('#termCommandInput', 'Enter');
+await page.waitForSelector('#termOutput:not([hidden])');
+const termStatusOut = await page.locator('#termOutput').innerText();
+assert.ok(termStatusOut.includes('snapshot') && termStatusOut.includes('1580 indicators'), 'inline terminal status command works');
+await page.fill('#termCommandInput', 'ls');
+await page.press('#termCommandInput', 'Enter');
+const termLsOut = await page.locator('#termOutput').innerText();
+assert.ok(termLsOut.includes('overview') && termLsOut.includes('portfolio'), 'inline terminal ls command works');
 await page.screenshot({ path: path.join(out, '01-overview-dark.png'), fullPage: true });
 
 await page.locator('.ticker-strip .ticker').first().click();

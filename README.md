@@ -5,10 +5,11 @@ Standalone experimental prototype for a 51invest "Data Curiosity Terminal": data
 ## Files
 
 - `index.html`, `styles.css`, `app.js` — static single-page app, no runtime dependency or build step.
-- `data/macro.json` — merged copy of the 51invest observatory snapshots (2026-12-22: 29 macro/financial indicators + 2026-12-29: 1,483 original indicators incl. WDI 1,113, OWID, BLS/FRED, Eurostat, World Bank datasets, NASA POWER etc.; **1,512 total**, ~8.35 MB).
+- `data/catalog.json` — compact first-screen catalog (1,512 indicators metadata + sparkline + precomputed 1Y change, ~532 KB; source dictionary deduplicated). Boot loads only this file.
+- `data/series/*.json` — 16 lazy shards (max 708 KB each) fetched on demand when a view/indicator needs full series; `data/macro.json` (8.35 MB) remains only as the build-time merge and compatibility copy.
 - `data/rooms.json` — 16 precomputed visual theme rooms shared with the charts site (`#/rooms`, `#/room/<slug>`, `#/duel`).
-- `scripts/build-macro.mjs` — rebuild `data/macro.json` by merging all observatory snapshots by indicator id.
-- `scripts/smoke.mjs` — Playwright smoke test for all pages (including the data studio and rooms).
+- `scripts/build-macro.mjs` / `scripts/build-catalog.mjs` — rebuild `macro.json` and the catalog + series shards from observatory snapshots.
+- `scripts/smoke.mjs` — Playwright smoke test with catalog/shard/spec assertions (catalog 1512, 16 shards, ≤600KB/≤800KB, no macro.json on boot, first screen <1.5s, rooms 16, room/duel SVG, explore/modal/portfolio).
 
 ## Feature highlights (2026-12-29 R62)
 

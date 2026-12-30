@@ -8,7 +8,8 @@ Standalone experimental prototype for a 51invest "Data Curiosity Terminal": data
 - `data/catalog.json` — compact first-screen catalog (1,512 indicators metadata + sparkline + precomputed 1Y change, ~532 KB; source dictionary deduplicated). Boot loads only this file.
 - `data/series/*.json` — 16 lazy shards (max 708 KB each) fetched on demand when a view/indicator needs full series; `data/macro.json` (8.35 MB) remains only as the build-time merge and compatibility copy.
 - `data/rooms.json` — 16 precomputed visual theme rooms shared with the charts site (`#/rooms`, `#/room/<slug>`, `#/duel`).
-- `scripts/build-macro.mjs` / `scripts/build-catalog.mjs` — rebuild `macro.json` and the catalog + series shards from observatory snapshots.
+- `data/curiosity-index.json` + `data/curiosity-cards/part-*.json` — 338 curiosity pairs split into 15 × 24-card chunks with the matching research note attached; `#/curiosities` loads only the index and the first 24 cards (plus only the series shards those pairs need), supports grade filter/search and progressive "显示更多", and shows research note details (hypothesis, alignment, rolling windows, conclusion, counterexamples, reproducibility) inline.
+- `scripts/build-macro.mjs` / `scripts/build-catalog.mjs` / `scripts/build-curiosity-shards.mjs` — rebuild `macro.json`, catalog + series shards, and curiosity index + card chunks from observatory snapshots.
 - `scripts/smoke.mjs` — Playwright smoke test with catalog/shard/spec assertions (catalog 1512, 16 shards, ≤600KB/≤800KB, no macro.json on boot, first screen <1.5s, rooms 16, room/duel SVG, explore/modal/portfolio).
 
 ## Feature highlights (2026-12-29 R62)

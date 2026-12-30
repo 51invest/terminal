@@ -15,6 +15,13 @@ const paletteColors = (name) => PALETTES[name] || PALETTES.vivid;
 const state = {
   macro: null,
   curiosities: null,
+  curiosityIndex: null,
+  curiosityCards: new Map(),
+  curiosityChunks: new Map(),
+  curiosityChunkPromises: new Map(),
+  curiosityLimit: 24,
+  curiosityGrade: 'all',
+  curiosityQuery: '',
   rooms: null,
   watch: loadWatch(),
   macroGroup: 'all',
@@ -32,7 +39,7 @@ state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20261230d';
+const DATA_VER = '20261230e';
 
 function hydrateCatalog(cat) {
   const sources = cat.sources || [];
@@ -104,6 +111,30 @@ async function ensureRooms() {
 async function ensureCuriosities() {
   if (state.curiosities) return;
   state.curiosities = await fetch(`data/curiosities.json?v=${DATA_VER}`).then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
+}
+
+async function ensureCuriosityIndex() {
+  if (state.curiosityIndex) return;
+  state.curiosityIndex = await fetch(`data/curiosity-index.json?v=${DATA_VER}`).then((r) => { if (!r.ok) throw new Error(`curiosity index ${r.status}`); return r.json(); });
+}
+
+async function ensureCuriosityCards(items) {
+  if (!items.length) return;
+  const need = [];
+  for (const idx of new Set(items.map((x) => x.chunk))) {
+    if (state.curiosityChunks.has(idx)) continue;
+    if (state.curiosityChunkPromises.has(idx)) { need.push(state.curiosityChunkPromises.get(idx)); continue; }
+    const meta = state.curiosityIndex.chunks.find((c) => c.part === idx) || state.curiosityIndex.chunks[idx];
+    if (!meta) continue;
+    const p = fetch(`data/${meta.file}?v=${DATA_VER}`).then((r) => { if (!r.ok) throw new Error(`curiosity chunk ${r.status}`); return r.json(); }).then((j) => {
+      for (const card of j.cards || []) state.curiosityCards.set(card.c.slug, card);
+      state.curiosityChunks.set(idx, true);
+    }).catch((e) => { state.curiosityChunkPromises.delete(idx); throw e; });
+    state.curiosityChunkPromises.set(idx, p);
+    need.push(p);
+  }
+  await Promise.all(need);
+  await ensureIdsLoaded(items.flatMap((x) => [x.indicatorA, x.indicatorB]));
 }
 
 function loadWatch() {
@@ -750,16 +781,77 @@ function viewDuel() {
   const cards = room.variants.map((v) => '<article class="card" style="padding:14px;margin-bottom:12px"><div class="card-title"><span>' + esc(v.labelZh) + '</span></div><div class="room-chart" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.05);margin:8px 0">' + v.svg + '</div><p class="muted" style="font-size:12px">' + esc(v.captionZh) + '</p></article>').join('');
   return '<div class="page-head"><div><div class="eyebrow">Country Duel</div><h1 class="page-title">国家对决卡</h1><p class="page-sub">' + esc(room.subtitleZh) + '</p></div><div class="page-head-right"><a class="btn" href="#/rooms">← 全部图室</a></div></div><p class="muted" style="font-size:12px;margin-bottom:12px">' + esc(room.howZh) + '</p><div class="grid grid-2" style="align-items:start">' + cards + '</div>';
 }
+function curiosityFiltered() {
+  const idx = state.curiosityIndex;
+  if (!idx) return [];
+  const q = state.curiosityQuery.trim().toLowerCase();
+  return idx.items.filter((it) => {
+    if (state.curiosityGrade !== 'all' && it.grade !== state.curiosityGrade) return false;
+    if (!q) return true;
+    return `${it.titleZh} ${it.titleEn || ''} ${it.indicatorA} ${it.indicatorB} ${it.slug}`.toLowerCase().includes(q);
+  });
+}
 function viewCuriosities() {
- const list = state.curiosities?.curiosities || [];
- const cards = list.map((c) => '<div class="card" style="margin-bottom:12px"><div class="card-title"><span>'+esc(c.titleZh)+'</span><span class="tag muted">r = '+(c.correlation==null?'—':esc(String(c.correlation)))+'</span></div>'+pairChartSVG(c.indicatorA,c.indicatorB,200)+'<div class="muted" style="font-size:11px">'+esc(c.period)+' · 来源：'+esc(c.sourceA)+' / '+esc(c.sourceB)+'</div></div>').join('');
- return '<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">'+list.length+' 组真实主题两两成图：先看图，再点开看方法与来源；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div><div class="grid grid-2" style="align-items:start">'+cards+'</div>';
+  const idx = state.curiosityIndex;
+  const total = idx?.count || 0;
+  const grades = idx?.grades || {};
+  const defs = [['all', '全部', total], ['contemporaneous', '同期相关', grades.contemporaneous || 0], ['descriptive', '描述性', grades.descriptive || 0], ['lead-signal', '领先信号', grades['lead-signal'] || 0]];
+  const chips = defs.map(([k, l, n]) => `<button class="chip ${state.curiosityGrade === k ? 'active' : ''}" type="button" data-cgrade="${k}">${l} <span class="muted" style="font-size:10px">${n}</span></button>`).join('');
+  return `<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">${total} 组真实主题两两成图，并附研究笔记：首屏只加载 24 组卡片、所需研究笔记与指标分片，其余按需读取；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div>
+    <div class="card" style="margin-bottom:12px"><div class="chip-row" id="curiosityGradeChips" style="margin-bottom:10px">${chips}</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input class="input input-search" id="curiositySearch" type="search" placeholder="搜索主题名称、指标代码…" value="${esc(state.curiosityQuery)}" style="max-width:320px" /><span class="muted" id="curiosityCount" style="font-size:11px"></span></div></div>
+    <div class="grid grid-2" id="curiosityGrid" style="align-items:start"><div class="muted" style="padding:20px">正在加载图卡与研究笔记…</div></div>
+    <div style="text-align:center;margin-top:16px"><button class="btn" id="curiosityMore" type="button">显示更多</button></div>`;
+}
+let curiosityRenderSeq = 0;
+async function renderCuriosityGrid() {
+  const grid = $('#curiosityGrid');
+  if (!grid) return;
+  const seq = ++curiosityRenderSeq;
+  const list = curiosityFiltered();
+  const shown = list.slice(0, state.curiosityLimit);
+  grid.innerHTML = '<div class="muted" style="padding:20px">正在加载图卡与研究笔记…</div>';
+  try { await ensureCuriosityCards(shown); } catch (e) {
+    if (seq === curiosityRenderSeq) grid.innerHTML = `<div class="notice">图卡加载失败：${esc(e.message)}</div>`;
+    return;
+  }
+  if (seq !== curiosityRenderSeq || !document.body.contains(grid)) return;
+  const cards = shown.map((it) => {
+    const rec = state.curiosityCards.get(it.slug);
+    if (!rec) return '';
+    const { c, n } = rec;
+    const r = c.correlation == null ? '—' : esc(String(c.correlation));
+    const gradeLabel = esc(n?.gradeZh || it.gradeZh || it.grade);
+    const roll = n?.rolling?.windows?.length ? n.rolling.windows.slice(0, 4).map((w) => `${w.period}: r=${w.r}`).join('；') : '';
+    const note = n ? `<details class="curiosity-note" style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--accent)">研究笔记：${esc(n.gradeZh || '')} · ${esc(n.period || '')}</summary><div style="font-size:12px;line-height:1.65;color:var(--secondary);margin-top:6px"><p style="margin:4px 0"><strong>假设：</strong>${esc(n.hypothesisZh || '')}</p><p style="margin:4px 0"><strong>对齐：</strong>${esc(n.alignmentZh || '')}</p>${roll ? `<p style="margin:4px 0"><strong>滚动窗口：</strong>${esc(roll)}</p>` : ''}<p style="margin:4px 0"><strong>结论：</strong>${esc(n.conclusionZh || '')}</p><p style="margin:4px 0"><strong>反例与边界：</strong>${esc((n.counterexamplesZh || []).join(' '))}</p><p style="margin:4px 0"><strong>复算：</strong>${esc(n.reproducible?.script || '')}${n.reproducible?.formula ? ' · ' + esc(n.reproducible.formula) : ''}</p></div></details>` : '';
+    return `<div class="card" style="margin-bottom:12px" data-curiosity-slug="${esc(c.slug)}"><div class="card-title"><span>${esc(c.titleZh)}</span><span class="tag muted">r = ${r}</span></div>${pairChartSVG(c.indicatorA, c.indicatorB, 200)}<div class="muted" style="font-size:11px">${esc(c.period)} · 来源：${esc(c.sourceA)} / ${esc(c.sourceB)} · ${gradeLabel}</div>${note}</div>`;
+  }).join('');
+  grid.innerHTML = cards || '<div class="muted" style="padding:20px">没有匹配的对照，换个关键词或分级。</div>';
+  const cEl = $('#curiosityCount');
+  if (cEl) cEl.textContent = `已显示 ${shown.length} / 筛选 ${list.length} / 共 ${state.curiosityIndex?.count || 0} 组`;
+  const more = $('#curiosityMore');
+  if (more) { more.style.display = list.length > state.curiosityLimit ? 'inline-flex' : 'none'; more.textContent = `显示更多（已显示 ${shown.length} / ${list.length}）`; }
 }
 function bindCuriosities() {
- $('#randomCuriosity')?.addEventListener('click', () => {
-  const list = state.curiosities?.curiosities || []; if (!list.length) return;
-  const c = list[Math.floor(Math.random() * list.length)]; toast('随机：'+c.titleZh+'（r = '+(c.correlation ?? '—')+'）');
- });
+  const gradeChips = $('#curiosityGradeChips');
+  if (gradeChips) {
+    $$('[data-cgrade]', gradeChips).forEach((b) => b.addEventListener('click', () => {
+      state.curiosityGrade = b.dataset.cgrade; state.curiosityLimit = 24;
+      $$('[data-cgrade]', gradeChips).forEach((x) => x.classList.toggle('active', x === b));
+      renderCuriosityGrid();
+    }));
+  }
+  const search = $('#curiositySearch');
+  if (search) search.addEventListener('input', () => { state.curiosityQuery = search.value; state.curiosityLimit = 24; renderCuriosityGrid(); });
+  $('#curiosityMore')?.addEventListener('click', () => { state.curiosityLimit += 24; renderCuriosityGrid(); });
+  $('#randomCuriosity')?.addEventListener('click', async () => {
+    const list = curiosityFiltered(); if (!list.length) return;
+    const it = list[Math.floor(Math.random() * list.length)];
+    try { await ensureCuriosityCards([it]); } catch {}
+    toast('随机：' + it.titleZh + '（r = ' + (it.correlation ?? '—') + '）');
+    const el = document.querySelector(`[data-curiosity-slug="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(it.slug) : it.slug}"]`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  renderCuriosityGrid();
 }
 
 function viewMacro() {
@@ -1392,7 +1484,7 @@ async function renderRoute() {
   try {
     if (path === '/explore') await ensureIndicator(state.explore.datasetId || 'life-expectancy');
     else if (path === '/pairing') await ensureIdsLoaded(state.compareIds);
-    else if (path === '/curiosities') { await Promise.all([ensureAllShards(), ensureCuriosities()]); }
+    else if (path === '/curiosities') { await ensureCuriosityIndex(); }
     else if (path === '/rooms' || path.startsWith('/room/') || path === '/duel') await ensureRooms();
     else if (path === '/valuation') await ensureIndicator('fed-funds');
     else if (path === '/portfolio') await ensureIdsLoaded(['nasdaq-composite', 'crude-oil', 'usdcny', 'usdjpy', 'fed-funds']);
@@ -1539,3 +1631,4 @@ async function boot() {
   }
 }
 boot();
+

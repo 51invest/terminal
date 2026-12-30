@@ -111,6 +111,27 @@ console.log('source rows', sourceRows);
 assert.equal(sourceRows, 1512, 'source rows');
 await page.screenshot({ path: path.join(out, '09-sources.png'), fullPage: true });
 
+// curiosity atlas: compact index + 24-card lazy chunks + research notes, no full curiosities/macro dump
+await page.goto(base + '#/overview', { waitUntil: 'networkidle' });
+dataReqs.length = 0;
+await page.goto(base + '#/curiosities', { waitUntil: 'networkidle' });
+await page.waitForSelector('#curiosityGrid .card');
+const curCount0 = await page.locator('#curiosityGrid .card').count();
+const noteCount = await page.locator('#curiosityGrid details.curiosity-note').count();
+const curReqs = [...new Set(dataReqs)];
+console.log('curiosities first batch', curCount0, 'notes', noteCount, 'dataReqs', curReqs);
+assert.equal(curCount0, 24, 'curiosity first batch 24');
+assert.ok(noteCount >= 24, 'research notes rendered');
+assert.ok(!curReqs.includes('curiosities.json'), 'no full curiosities.json on curiosity page');
+assert.ok(curReqs.includes('curiosity-index.json'), 'curiosity index requested');
+assert.ok(curReqs.some((x) => x.startsWith('curiosity-cards/')), 'curiosity cards chunk requested');
+assert.ok(curReqs.filter((x) => x.startsWith('series/')).length < 16, 'curiosity first batch loads only needed series shards');
+await page.locator('#curiosityMore').click();
+await page.waitForFunction(() => document.querySelectorAll('#curiosityGrid .card').length >= 48);
+console.log('curiosities after more', await page.locator('#curiosityGrid .card').count());
+assert.ok(await page.locator('#curiosityGrid .card').count() >= 48, 'curiosity load more');
+await page.screenshot({ path: path.join(out, '14-curiosities.png'), fullPage: true });
+
 // visual rooms: 16 rooms, detail SVG and duel SVG
 await page.goto(base + '#/rooms', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-card');

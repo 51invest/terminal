@@ -16,12 +16,14 @@ page.on('request', (r) => { const u = r.url(); if (u.includes('/data/')) dataReq
 
 // catalog + lazy shards contract (no full macro.json on first load)
 const catalog = await fetch(base + 'data/catalog.json').then((r) => { assert.equal(r.status, 200); return r.json(); });
-assert.equal(catalog.count, 1574, 'catalog count');
+assert.equal(catalog.count, 1580, 'catalog count');
 assert.equal(catalog.files.length, 22, 'catalog shard count');
 const manifest = await fetch(base + 'data/catalog-manifest.json').then((r) => r.json());
-assert.equal(manifest.count, 1574, 'manifest count');
+assert.equal(manifest.count, 1580, 'manifest count');
 assert.ok(manifest.files.every((f) => f.bytes <= 800 * 1024), 'all shards <= 800KB');
 assert.ok(fs.statSync(path.join(process.cwd(), 'data', 'catalog.json')).size <= 600 * 1024, 'catalog <= 600KB');
+const curiosityIndex = await fetch(base + 'data/curiosity-index.json').then((r) => r.json());
+assert.equal(curiosityIndex.count, 357, 'curiosity count 357 (347 + 10 IMF WEO pairs)');
 console.log('catalog', catalog.count, 'shards', catalog.files.length, 'maxShardKB', Math.max(...manifest.files.map((f) => Math.round(f.bytes / 1024))));
 const macroFetch = [];
 page.on('request', (r) => { if (r.url().includes('macro.json')) macroFetch.push(r.url()); });
@@ -40,7 +42,7 @@ await page.locator('.ticker-strip .ticker').first().click();
 await page.waitForSelector('#indicatorModal:not([hidden])');
 console.log('modal title', await page.locator('#indTitle').innerText());
 await page.screenshot({ path: path.join(out, '02-indicator-modal.png') });
-await page.locator('[data-close-modal]').click();
+await page.locator('#indicatorModal [data-close-modal]').click();
 
 await page.goto(base + '#/macro', { waitUntil: 'networkidle' });
 await page.waitForSelector('#macroGrid .ind-card');
@@ -61,10 +63,70 @@ await page.waitForSelector('#compareOut svg');
 console.log('pairing svg', await page.locator('#compareOut svg').count());
 await page.screenshot({ path: path.join(out, '03aa-pairing.png'), fullPage: true });
 
+// R82 / Wave D1-D2: command bar, shortcuts, shareable URL state
+await page.goto(base + '#/overview', { waitUntil: 'networkidle' });
+await page.waitForSelector('.ticker-strip .ticker');
+await page.keyboard.press('/');
+await page.waitForSelector('#paletteModal:not([hidden])');
+assert.equal(await page.locator('#commandTrigger').count(), 1, 'command trigger exists');
+await page.locator('#paletteInput').fill('/dataset imf-weo-inflation');
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => document.querySelector('#exploreTitle')?.textContent?.includes('IMF WEO'));
+console.log('command dataset hash', await page.evaluate(() => location.hash), 'title', await page.locator('#exploreTitle').innerText());
+assert.ok((await page.evaluate(() => location.hash)).includes('dataset=imf-weo-inflation'), 'command /dataset navigates');
+const cmdHistory = await page.evaluate(() => JSON.parse(localStorage.getItem('tw-cmd-history') || '[]'));
+assert.ok(Array.isArray(cmdHistory) && cmdHistory.includes('/dataset imf-weo-inflation'), 'command history persisted locally');
+assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('tw-cmd-history')).length), 1, 'command history only local localStorage');
+await page.goto(base + '#/overview', { waitUntil: 'networkidle' });
+await page.waitForSelector('.ticker-strip .ticker');
+await page.keyboard.press('?');
+await page.waitForSelector('#shortcutsModal:not([hidden])');
+assert.ok((await page.locator('#shortcutsModal').innerText()).includes('/room'), 'shortcuts modal lists /room');
+await page.keyboard.press('Escape');
+assert.ok(await page.locator('#shortcutsModal').isHidden(), 'shortcuts modal closes with Escape');
+await page.keyboard.press('/');
+await page.waitForSelector('#paletteModal:not([hidden])');
+await page.locator('#paletteInput').fill('/room debt-growth-mirror');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.room-chart svg');
+assert.equal(await page.evaluate(() => location.hash), '#/room/debt-growth-mirror', 'command /room navigates');
+assert.ok((await page.locator('.room-chart svg').count()) >= 3, 'new IMF WEO room details render');
+await page.keyboard.press('/');
+await page.waitForSelector('#paletteModal:not([hidden])');
+await page.locator('#paletteInput').fill('/source imf');
+await page.keyboard.press('Enter');
+await page.waitForSelector('#sourceSearch');
+const sourceFiltered = await page.locator('table.data tbody tr').count();
+console.log('command source filtered rows', sourceFiltered, 'hash', await page.evaluate(() => location.hash));
+assert.ok(sourceFiltered > 0 && sourceFiltered < 1580, 'command /source filters rows');
+await page.keyboard.press('/');
+await page.waitForSelector('#paletteModal:not([hidden])');
+await page.locator('#paletteInput').fill('/compare 通胀');
+await page.keyboard.press('Enter');
+await page.waitForSelector('#compareSearch');
+assert.equal(await page.locator('#compareSearch').inputValue(), '通胀', 'command /compare pre-fills query');
+console.log('command compare hash', await page.evaluate(() => location.hash), 'rows', await page.locator('#compareOptions .topic-option').count());
+assert.ok((await page.evaluate(() => location.hash)).includes('q='), 'command /compare writes q to hash');
+await page.goto(base + '#/pairing?q=inflation&cat=economy&ids=imf-weo-inflation,oecd-cpi-yoy', { waitUntil: 'networkidle' });
+await page.waitForSelector('#compareSearch');
+assert.equal(await page.locator('#compareSearch').inputValue(), 'inflation', 'shared pairing query restored');
+assert.equal(await page.locator('#compareSelected .compare-tray-item').count(), 2, 'shared pairing ids restored');
+assert.equal(await page.locator('#compareShare').count(), 1, 'pairing share button');
+await page.goto(base + '#/world?group=economy&freq=annual&q=inflation', { waitUntil: 'networkidle' });
+await page.waitForSelector('#worldSearch');
+assert.equal(await page.locator('#worldSearch').inputValue(), 'inflation', 'shared world query restored');
+assert.equal(await page.locator('#worldFreqSel').inputValue(), 'annual', 'shared world frequency restored');
+assert.equal(await page.locator('#worldShare').count(), 1, 'world share button');
+await page.goto(base + '#/rooms?q=debt', { waitUntil: 'networkidle' });
+await page.waitForSelector('#roomsSearch');
+assert.equal(await page.locator('#roomsSearch').inputValue(), 'debt', 'shared rooms query restored');
+assert.ok((await page.locator('.room-card').count()) < 36, 'rooms filter works');
+assert.equal(await page.locator('#roomsShare').count(), 1, 'rooms share button');
+
 await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
 await page.waitForSelector('#exploreChart svg');
 console.log('explore title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count(), 'options', await page.locator('#exploreDataset option').count());
-assert.equal(await page.locator('#exploreDataset option').count(), 1574, 'explore options');
+assert.equal(await page.locator('#exploreDataset option').count(), 1580, 'explore options');
 await page.locator('[data-epalette="ocean"]').click();
 await page.locator('#exploreDataset').selectOption('co2-per-capita');
 await page.waitForSelector('#exploreChart svg');
@@ -101,14 +163,22 @@ await page.screenshot({ path: path.join(out, '07-valuation-bond.png'), fullPage:
 
 await page.goto(base + '#/portfolio', { waitUntil: 'networkidle' });
 await page.waitForSelector('#portfolioStats .kpi-value');
+await page.waitForSelector('#portfolioDecomp');
+await page.waitForSelector('#portfolioXray');
 console.log('portfolio stats', await page.locator('#portfolioStats .kpi-value').allInnerTexts());
+const portfolioText = await page.locator('#view').innerText();
+assert.ok(portfolioText.includes('配置分解') && portfolioText.includes('按资产类别'), 'portfolio decomposition rendered');
+assert.ok(portfolioText.includes('TTWROR') && portfolioText.includes('IRR'), 'TTWROR vs IRR explained');
+assert.ok(portfolioText.includes('基准对比') && portfolioText.includes('等权基准'), 'benchmark comparison rendered');
+assert.ok(portfolioText.includes('X-ray 风险检查'), 'risk X-ray concept rendered');
+assert.ok(portfolioText.includes('不是个性化投资建议') || portfolioText.includes('非建议'), 'educational-only disclaimer present');
 await page.screenshot({ path: path.join(out, '08-portfolio.png'), fullPage: true });
 
 await page.goto(base + '#/sources', { waitUntil: 'networkidle' });
 await page.waitForSelector('table.data tbody tr');
 const sourceRows = await page.locator('table.data tbody tr').count();
 console.log('source rows', sourceRows);
-assert.equal(sourceRows, 1574, 'source rows');
+assert.equal(sourceRows, 1580, 'source rows');
 await page.screenshot({ path: path.join(out, '09-sources.png'), fullPage: true });
 
 // curiosity atlas: compact index + 24-card lazy chunks + research notes, no full curiosities/macro dump
@@ -132,12 +202,12 @@ console.log('curiosities after more', await page.locator('#curiosityGrid .card')
 assert.ok(await page.locator('#curiosityGrid .card').count() >= 48, 'curiosity load more');
 await page.screenshot({ path: path.join(out, '14-curiosities.png'), fullPage: true });
 
-// visual rooms: 31 rooms, detail SVG and duel SVG
+// visual rooms: 36 rooms, detail SVG and duel SVG
 await page.goto(base + '#/rooms', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-card');
 const roomCount = await page.locator('.room-card').count();
 console.log('rooms', roomCount);
-assert.equal(roomCount, 31, 'rooms count');
+assert.equal(roomCount, 36, 'rooms count');
 await page.screenshot({ path: path.join(out, '12-rooms.png'), fullPage: true });
 await page.goto(base + '#/room/100-person-earth', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
@@ -162,6 +232,9 @@ await page.screenshot({ path: path.join(out, '10-overview-light.png'), fullPage:
 const m = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 await m.goto(base + '#/overview', { waitUntil: 'networkidle' });
 await m.waitForSelector('.ticker-strip .ticker');
+const mobileWidth = await m.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
+console.log('mobile overview width', mobileWidth);
+assert.ok(mobileWidth.scrollWidth <= mobileWidth.innerWidth + 1, 'mobile overview has no horizontal overflow');
 await m.screenshot({ path: path.join(out, '11-overview-mobile.png'), fullPage: true });
 
 console.log('ERRORS:', errors.length ? errors : 'none');

@@ -31,15 +31,34 @@ const state = {
   portfolioWeights: { nasdaq: 40, brent: 20, usdcny: 20, usdjpy: 20 },
   paletteItems: [],
   paletteIndex: 0,
+  paletteMode: 'search',
+  commandItems: [],
   explore: { datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', chartType: 'area', selectedSeries: null },
   worldGroup: 'all', worldTheme: 'all', worldFreq: 'all', worldQuery: '', worldLimit: 48,
+  roomQuery: '', sourceQuery: '',
   compareIds: ['price-eggs', 'price-coffee', 'price-gasoline', 'wage-ahe', 'us-cpi-yoy', 'us-unemployment'], compareCat: 'all', compareQuery: ''
 };
 state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20261230e';
+const DATA_VER = '20261230f';
+
+/* ---------- R82: URL state & share helpers ---------- */
+function updateHashQuery(path, params) {
+  const qs = params.toString();
+  const target = `#${path}${qs ? '?' + qs : ''}`;
+  try { history.replaceState(null, '', target); } catch {}
+}
+async function copyCurrentLink() {
+  const url = location.href;
+  try { await navigator.clipboard.writeText(url); toast('已复制当前视图链接'); }
+  catch { window.prompt('复制当前视图链接：', url); }
+}
+function goHash(hash) {
+  if (location.hash === hash) renderRoute();
+  else location.hash = hash;
+}
 
 function hydrateCatalog(cat) {
   const sources = cat.sources || [];
@@ -516,6 +535,7 @@ async function openIndicator(id) {
 function closeModals() {
   $('#indicatorModal').hidden = true;
   $('#paletteModal').hidden = true;
+  const shortcuts = $('#shortcutsModal'); if (shortcuts) shortcuts.hidden = true;
   document.body.style.overflow = '';
   state.paletteItems = [];
 }
@@ -664,7 +684,7 @@ const WORLD_THEMES = [
 ].map(([key,label,re])=>[key,label,re?new RegExp(re,'i'):null]);
 function viewWorld(){
  const sourceCount=new Set(state.macro.indicators.map(x=>x.sourceId||x.sourceZh||'')).size;
- return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界切片</h1><p class="page-sub">'+state.macro.indicators.length+' 项真实指标按 '+WORLD_THEMES.length+' 个主题、7 个领域、20 个来源组织；每一项都是可交互的多国走势图，支持主题、领域、频率与关键词多重筛选，点开任意图卡查看区间、方法与来源。</p></div><div class="page-head-right"><span class="pill pill-data" id="worldCount"></span></div></div><div class="card" style="margin-bottom:12px"><div class="chip-row" id="worldThemeChips" style="margin-bottom:10px">'+WORLD_THEMES.map(([k,l])=>'<button class="chip '+(state.worldTheme===k?'active':'')+'" type="button" data-wtheme="'+k+'">'+l+'</button>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="worldGroupSel" class="select"><option value="all">全部领域</option>'+GROUP_CHOICES.slice(1).map(([g,l])=>'<option value="'+g+'" '+(state.worldGroup===g?'selected':'')+'>'+l+'</option>').join('')+'</select><select id="worldFreqSel" class="select"><option value="all">全部频率</option><option value="daily" '+(state.worldFreq==='daily'?'selected':'')+'>日度</option><option value="weekly" '+(state.worldFreq==='weekly'?'selected':'')+'>周度</option><option value="monthly" '+(state.worldFreq==='monthly'?'selected':'')+'>月度</option><option value="annual" '+(state.worldFreq==='annual'?'selected':'')+'>年度</option></select><input class="input input-search" id="worldSearch" type="search" placeholder="搜索 302 项指标名称、代码或来源…" value="'+esc(state.worldQuery)+'" style="max-width:300px" /><button class="btn" id="worldRandom" type="button">随机看一张 ✦</button></div></div><div class="ind-grid" id="worldGrid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div><div style="text-align:center;margin-top:16px"><button class="btn" id="worldMore" type="button">显示更多主题</button></div>';
+ return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界切片</h1><p class="page-sub">'+state.macro.indicators.length+' 项真实指标按 '+WORLD_THEMES.length+' 个主题、7 个领域、20 个来源组织；每一项都是可交互的多国走势图，支持主题、领域、频率与关键词多重筛选，点开任意图卡查看区间、方法与来源。</p></div><div class="page-head-right"><button class="btn" id="worldShare" type="button">复制当前视图链接</button><span class="pill pill-data" id="worldCount"></span></div></div><div class="card" style="margin-bottom:12px"><div class="chip-row" id="worldThemeChips" style="margin-bottom:10px">'+WORLD_THEMES.map(([k,l])=>'<button class="chip '+(state.worldTheme===k?'active':'')+'" type="button" data-wtheme="'+k+'">'+l+'</button>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="worldGroupSel" class="select"><option value="all">全部领域</option>'+GROUP_CHOICES.slice(1).map(([g,l])=>'<option value="'+g+'" '+(state.worldGroup===g?'selected':'')+'>'+l+'</option>').join('')+'</select><select id="worldFreqSel" class="select"><option value="all">全部频率</option><option value="daily" '+(state.worldFreq==='daily'?'selected':'')+'>日度</option><option value="weekly" '+(state.worldFreq==='weekly'?'selected':'')+'>周度</option><option value="monthly" '+(state.worldFreq==='monthly'?'selected':'')+'>月度</option><option value="annual" '+(state.worldFreq==='annual'?'selected':'')+'>年度</option></select><input class="input input-search" id="worldSearch" type="search" placeholder="搜索 '+state.macro.indicators.length+' 项指标名称、代码或来源…" value="'+esc(state.worldQuery)+'" style="max-width:300px" /><button class="btn" id="worldRandom" type="button">随机看一张 ✦</button></div></div><div class="ind-grid" id="worldGrid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div><div style="text-align:center;margin-top:16px"><button class="btn" id="worldMore" type="button">显示更多主题</button></div>';
 }
 function worldFiltered(){
  const q=state.worldQuery.trim().toLowerCase();
@@ -689,14 +709,24 @@ async function renderWorldGrid(){
  const c=$('#worldCount'); if(c)c.textContent='已显示 '+shownNow.length+' / 筛选 '+worldFiltered().length+' / 共 '+state.macro.indicators.length+' 项';
  const more=$('#worldMore'); if(more){ more.style.display=list.length>state.worldLimit?'inline-flex':'none'; more.textContent='显示更多（已显示 '+shownNow.length+' / '+worldFiltered().length+'）'; }
 }
+function syncWorldUrl(){
+  const p=new URLSearchParams();
+  if(state.worldGroup!=='all')p.set('group',state.worldGroup);
+  if(state.worldFreq!=='all')p.set('freq',state.worldFreq);
+  if(state.worldTheme!=='all')p.set('theme',state.worldTheme);
+  if(state.worldQuery.trim())p.set('q',state.worldQuery.trim());
+  updateHashQuery('/world',p);
+}
 function bindWorld(){
- renderWorldGrid();
- $$('#worldThemeChips .chip').forEach(c=>c.addEventListener('click',()=>{ state.worldTheme=c.dataset.wtheme; state.worldLimit=48; $$('#worldThemeChips .chip').forEach(x=>x.classList.toggle('active',x===c)); renderWorldGrid(); }));
- $('#worldGroupSel')?.addEventListener('change',()=>{ state.worldGroup=$('#worldGroupSel').value; state.worldLimit=48; renderWorldGrid(); });
- $('#worldFreqSel')?.addEventListener('change',()=>{ state.worldFreq=$('#worldFreqSel').value; state.worldLimit=48; renderWorldGrid(); });
- const inp=$('#worldSearch'); if(inp)inp.addEventListener('input',()=>{ state.worldQuery=inp.value; state.worldLimit=48; renderWorldGrid(); });
- $('#worldMore')?.addEventListener('click',()=>{ state.worldLimit+=48; renderWorldGrid(); });
- $('#worldRandom')?.addEventListener('click',()=>{ const list=worldFiltered(); if(!list.length)return; const ind=list[Math.floor(Math.random()*list.length)]; openIndicator(ind.id); });
+  syncWorldUrl();
+  renderWorldGrid();
+  $$('#worldThemeChips .chip').forEach(c=>c.addEventListener('click',()=>{ state.worldTheme=c.dataset.wtheme; state.worldLimit=48; $$('#worldThemeChips .chip').forEach(x=>x.classList.toggle('active',x===c)); syncWorldUrl(); renderWorldGrid(); }));
+  $('#worldGroupSel')?.addEventListener('change',()=>{ state.worldGroup=$('#worldGroupSel').value; state.worldLimit=48; syncWorldUrl(); renderWorldGrid(); });
+  $('#worldFreqSel')?.addEventListener('change',()=>{ state.worldFreq=$('#worldFreqSel').value; state.worldLimit=48; syncWorldUrl(); renderWorldGrid(); });
+  const inp=$('#worldSearch'); if(inp)inp.addEventListener('input',()=>{ state.worldQuery=inp.value; state.worldLimit=48; syncWorldUrl(); renderWorldGrid(); });
+  $('#worldMore')?.addEventListener('click',()=>{ state.worldLimit+=48; renderWorldGrid(); });
+  $('#worldRandom')?.addEventListener('click',()=>{ const list=worldFiltered(); if(!list.length)return; const ind=list[Math.floor(Math.random()*list.length)]; openIndicator(ind.id); });
+  $('#worldShare')?.addEventListener('click',copyCurrentLink);
 }
 const COMPARE_PRESETS = [
  ['price-basket','日常生活价格 6 项',['price-eggs','price-coffee','price-milk','price-gasoline','price-bread','price-bananas']],
@@ -706,7 +736,7 @@ const COMPARE_PRESETS = [
  ['market-risk','市场与风险 6 项',['vix','hy-spread','t10y2y','nasdaq-composite','usdcny','gold-silver']]
 ];
 function viewPairing(){
- return '<div class="page-head"><div><div class="eyebrow">Multi-Topic Comparison</div><h1 class="page-title">多主题对比</h1><p class="page-sub">按分类或搜索直接点击主题即可加入，最多 10 项同时叠加在一张归一化走势图里；也可以先用“主题组合”一键带入 6 条线。</p></div></div><div class="card preset-card"><div class="card-title"><span>一键主题组合</span><span class="muted" style="font-size:11px">每组 6 条线，可继续增删</span></div><div class="preset-grid" id="comparePresets">'+COMPARE_PRESETS.map(([k,l])=>'<button class="preset-btn" type="button" data-cpreset="'+k+'"><strong>'+l+'</strong><small>6 条线同图叠加</small></button>').join('')+'</div></div><div class="compare-picker"><div class="card picker-card"><div class="card-title"><span>挑选主题</span><span class="muted" id="compareCount" style="font-size:11px"></span></div><div class="chip-row" id="compareCatTabs"></div><input class="input input-search" id="compareSearch" type="search" placeholder="搜索主题名称或英文名…" value="'+esc(state.compareQuery)+'" style="margin:8px 0 10px" /><div class="topic-option-grid" id="compareOptions"></div></div><div class="card selected-card"><div class="card-title"><span>已选主题</span><span class="tag muted" id="compareSelectedCount"></span></div><div id="compareSelected" class="compare-tray"></div><button class="btn btn-sm" id="compareClear" type="button" style="margin-top:10px">清空已选</button><div class="muted" style="font-size:11px;margin-top:8px">点已选卡片上的 × 可移除；颜色与图中线条一一对应。</div></div></div><div id="compareOut"></div>';
+ return '<div class="page-head"><div><div class="eyebrow">Multi-Topic Comparison</div><h1 class="page-title">多主题对比</h1><p class="page-sub">按分类或搜索直接点击主题即可加入，最多 10 项同时叠加在一张归一化走势图里；也可以先用“主题组合”一键带入 6 条线。</p></div><div class="page-head-right"><button class="btn" id="compareShare" type="button">复制当前视图链接</button></div></div><div class="card preset-card"><div class="card-title"><span>一键主题组合</span><span class="muted" style="font-size:11px">每组 6 条线，可继续增删</span></div><div class="preset-grid" id="comparePresets">'+COMPARE_PRESETS.map(([k,l])=>'<button class="preset-btn" type="button" data-cpreset="'+k+'"><strong>'+l+'</strong><small>6 条线同图叠加</small></button>').join('')+'</div></div><div class="compare-picker"><div class="card picker-card"><div class="card-title"><span>挑选主题</span><span class="muted" id="compareCount" style="font-size:11px"></span></div><div class="chip-row" id="compareCatTabs"></div><input class="input input-search" id="compareSearch" type="search" placeholder="搜索主题名称或英文名…" value="'+esc(state.compareQuery)+'" style="margin:8px 0 10px" /><div class="topic-option-grid" id="compareOptions"></div></div><div class="card selected-card"><div class="card-title"><span>已选主题</span><span class="tag muted" id="compareSelectedCount"></span></div><div id="compareSelected" class="compare-tray"></div><button class="btn btn-sm" id="compareClear" type="button" style="margin-top:10px">清空已选</button><div class="muted" style="font-size:11px;margin-top:8px">点已选卡片上的 × 可移除；颜色与图中线条一一对应。</div></div></div><div id="compareOut"></div>';
 }
 function multiTopicChartSVG(ids, height=360){
  const inds=ids.map(id=>state.macro.indicators.find(x=>x.id===id)).filter(Boolean); if(inds.length<2)return '';
@@ -715,12 +745,19 @@ function multiTopicChartSVG(ids, height=360){
  const series=inds.map((ind,i)=>{ const base=maps[i][years[0]]; return {name:ind.titleZh, points:years.map(y=>[y, base?maps[i][y]/base*100:0])}; });
  return '<div class="chart-box">'+multiLineChartSVG(series,{height,colors:SERIES_COLORS,showArea:false,yFormat:(v)=>fmt(v,0)})+'</div>';
 }
+function syncPairingUrl(){
+  const p=new URLSearchParams();
+  if(state.compareQuery.trim())p.set('q',state.compareQuery.trim());
+  if(state.compareCat!=='all')p.set('cat',state.compareCat);
+  p.set('ids',state.compareIds.join(','));
+  updateHashQuery('/pairing',p);
+}
 function bindPairing(){
  const groups=[...new Set(state.macro.indicators.map(x=>x.group))];
  const renderCatTabs=()=>{
   const box=$('#compareCatTabs'); if(!box)return;
   box.innerHTML=GROUP_CHOICES.map(([g,l])=>{ const count=g==='all'?state.macro.indicators.length:state.macro.indicators.filter(x=>x.group===g).length; return '<button class="chip '+(state.compareCat===g?'active':'')+'" type="button" data-ccat="'+g+'">'+l+' <span class="muted" style="font-size:10px">'+count+'</span></button>'; }).join('');
-  $$('[data-ccat]',box).forEach(b=>b.addEventListener('click',()=>{ state.compareCat=b.dataset.ccat; renderCatTabs(); renderOptions(); }));
+  $$('[data-ccat]',box).forEach(b=>b.addEventListener('click',()=>{ state.compareCat=b.dataset.ccat; syncPairingUrl(); renderCatTabs(); renderOptions(); }));
  };
  const filteredTopics=()=>{
   const q=state.compareQuery.trim().toLowerCase();
@@ -730,13 +767,13 @@ function bindPairing(){
   const box=$('#compareOptions'); if(!box)return; const st=box.scrollTop; const items=filteredTopics();
   box.innerHTML=items.map(ind=>{ const on=state.compareIds.includes(ind.id); return '<button class="topic-option '+(on?'on':'')+'" type="button" data-topic-id="'+esc(ind.id)+'"><span class="topic-opt-main"><span class="topic-opt-title">'+esc(ind.titleZh)+'</span><span class="topic-opt-meta">'+esc(groupLabel(ind.group))+' · '+esc(ind.frequency||'annual')+' · '+esc(ind.unitZh||'')+'</span></span><span class="topic-opt-check">'+(on?'✓':'+')+'</span></button>'; }).join('')||'<div class="muted" style="padding:20px">没有匹配主题，换个关键词或分类。</div>';
   box.scrollTop=st;
-  $$('[data-topic-id]',box).forEach(b=>b.addEventListener('click',async()=>{ const id=b.dataset.topicId; if(state.compareIds.includes(id)){ state.compareIds=state.compareIds.filter(x=>x!==id); } else { if(state.compareIds.length>=10){ toast('最多同时对比 10 个主题'); return; } state.compareIds.push(id); await ensureIndicator(id).catch(()=>{}); } renderOptions(); renderSelected(); drawOut(); }));
+  $$('[data-topic-id]',box).forEach(b=>b.addEventListener('click',async()=>{ const id=b.dataset.topicId; if(state.compareIds.includes(id)){ state.compareIds=state.compareIds.filter(x=>x!==id); } else { if(state.compareIds.length>=10){ toast('最多同时对比 10 个主题'); return; } state.compareIds.push(id); await ensureIndicator(id).catch(()=>{}); } syncPairingUrl(); renderOptions(); renderSelected(); drawOut(); }));
   const c=$('#compareCount'); if(c)c.textContent=items.length+' 个可选主题';
  };
  const renderSelected=()=>{
   const box=$('#compareSelected'); if(!box)return;
   box.innerHTML=state.compareIds.length?state.compareIds.map((id,i)=>{const ind=state.macro.indicators.find(x=>x.id===id); return ind?'<div class="compare-tray-item"><span class="tray-dot" style="background:'+SERIES_COLORS[i%14]+'"></span><span class="tray-text"><strong>'+esc(ind.titleZh)+'</strong><small>'+esc(groupLabel(ind.group))+'</small></span><button class="tray-remove" type="button" data-rm-topic="'+esc(id)+'" aria-label="移除">×</button></div>':'';}).join(''):'<div class="muted" style="font-size:12px;padding:10px 0">还没有选择主题，从左侧点击加入。</div>';
-  $$('[data-rm-topic]',box).forEach(b=>b.addEventListener('click',()=>{ state.compareIds=state.compareIds.filter(id=>id!==b.dataset.rmTopic); renderOptions(); renderSelected(); drawOut(); }));
+  $$('[data-rm-topic]',box).forEach(b=>b.addEventListener('click',()=>{ state.compareIds=state.compareIds.filter(id=>id!==b.dataset.rmTopic); syncPairingUrl(); renderOptions(); renderSelected(); drawOut(); }));
   const cnt=$('#compareSelectedCount'); if(cnt)cnt.textContent=state.compareIds.length+' / 10 项';
  };
  const drawOut=()=>{
@@ -746,10 +783,11 @@ function bindPairing(){
   out.innerHTML='<div class="card"><div class="card-title"><span>'+esc(ids.length)+' 个主题 · 归一化走势（首年=100）</span><span class="tag muted">'+esc(years.length?years[0]+'–'+years.at(-1):'无共同年份')+' · '+years.length+' 年</span></div>'+multiTopicChartSVG(ids,380)+'<div class="muted" style="font-size:11px;margin-top:6px">所有序列按共同年度对齐并指数化首年=100；仅作探索性比较，相关性不等于因果，不构成投资建议。</div></div>';
  };
  const markPreset=()=>{ $$('#comparePresets [data-cpreset]').forEach(x=>{ const preset=COMPARE_PRESETS.find(p=>p[0]===x.dataset.cpreset); const same=preset&&preset[2].length===state.compareIds.length&&preset[2].every(id=>state.compareIds.includes(id)); x.classList.toggle('active',!!same); }); };
- $$('#comparePresets [data-cpreset]').forEach(b=>b.addEventListener('click',async()=>{ const preset=COMPARE_PRESETS.find(x=>x[0]===b.dataset.cpreset); if(!preset)return; state.compareIds=preset[2].slice(0,10).filter(id=>state.macro.indicators.some(x=>x.id===id)); await ensureIdsLoaded(state.compareIds).catch(()=>{}); markPreset(); renderOptions(); renderSelected(); drawOut(); }));
- $('#compareSearch')?.addEventListener('input',()=>{ state.compareQuery=$('#compareSearch').value; renderOptions(); });
- $('#compareClear')?.addEventListener('click',()=>{ state.compareIds=[]; markPreset(); renderOptions(); renderSelected(); drawOut(); });
- renderCatTabs(); renderOptions(); renderSelected(); markPreset(); drawOut();
+ $$('#comparePresets [data-cpreset]').forEach(b=>b.addEventListener('click',async()=>{ const preset=COMPARE_PRESETS.find(x=>x[0]===b.dataset.cpreset); if(!preset)return; state.compareIds=preset[2].slice(0,10).filter(id=>state.macro.indicators.some(x=>x.id===id)); await ensureIdsLoaded(state.compareIds).catch(()=>{}); syncPairingUrl(); markPreset(); renderOptions(); renderSelected(); drawOut(); }));
+ $('#compareSearch')?.addEventListener('input',()=>{ state.compareQuery=$('#compareSearch').value; syncPairingUrl(); renderOptions(); });
+ $('#compareClear')?.addEventListener('click',()=>{ state.compareIds=[]; syncPairingUrl(); markPreset(); renderOptions(); renderSelected(); drawOut(); });
+ $('#compareShare')?.addEventListener('click',copyCurrentLink);
+ syncPairingUrl(); renderCatTabs(); renderOptions(); renderSelected(); markPreset(); drawOut();
 }
 function viewTranslator(){
  const opts=[['electricity','人均用电量（千瓦时/年）'],['co2','人均 CO₂（吨/年）'],['gas','汽油（加仑）']].map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');
@@ -762,10 +800,31 @@ function bindTranslator(){
  const run=()=>{const k=$('#trKind')?.value||'electricity',v=Number($('#trVal')?.value||0);let html='';if(k==='electricity'){html=translatorSVG('相当于手机充电','≈ '+(v/0.012).toFixed(0)+' 次','假设每次充电 12 Wh；公式：用电量 ÷ 12 Wh','var(--chart-1, #e4572e)')+translatorSVG('相当于 LED 照明','≈ '+(v/0.01).toFixed(0)+' 小时','假设 10 W LED 灯；公式：用电量 ÷ 10 W','var(--chart-2, #2d6cdf)');}else if(k==='co2'){html=translatorSVG('相当于汽油排放','≈ '+(v/0.17).toFixed(0)+' 升','假设 2.3 kg CO₂/升；公式：排放量 ÷ 2.3','var(--chart-1, #e4572e)')+translatorSVG('相当于树木吸收','≈ '+(v/4.6).toFixed(0)+' 棵·年','假设 4.6 kg CO₂/棵/年，示意值','var(--chart-3, #2e8b57)');}else{html=translatorSVG('相当于多少升','≈ '+(v*3.785).toFixed(1)+' 升','1 加仑 = 3.785 升','var(--chart-2, #2d6cdf)')+translatorSVG('相当于多少 CO₂','≈ '+(v*3.785*2.3).toFixed(0)+' kg','假设 2.3 kg CO₂/升','var(--chart-1, #e4572e)');}$('#trOut').innerHTML='<div class="grid grid-2" style="align-items:start">'+html+'</div><div class="muted" style="font-size:11px;margin-top:8px">换算系数为公开近似值，仅用于感知数量级，不构成精确核算或投资建议。</div>';};
  $('#trRun')?.addEventListener('click',run); run();
 }
+function roomsFiltered(){
+  const q=state.roomQuery.trim().toLowerCase();
+  const rooms=state.rooms?.rooms||[];
+  return q?rooms.filter(r=>[r.titleZh,r.titleEn||'',r.subtitleZh,r.subtitleEn||'',...(r.tags||[])].join(' ').toLowerCase().includes(q)):rooms;
+}
+function syncRoomsUrl(){
+  const p=new URLSearchParams();
+  if(state.roomQuery.trim())p.set('q',state.roomQuery.trim());
+  updateHashQuery('/rooms',p);
+}
 function viewRooms() {
-  const rooms = state.rooms?.rooms || [];
-  const cards = rooms.map((r) => '<article class="card room-card" style="padding:14px;margin-bottom:12px"><a href="#/room/' + esc(r.slug) + '" style="text-decoration:none;color:inherit;display:block"><div class="room-thumb" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.08);margin-bottom:10px">' + r.variants[0].svg + '</div><div class="card-title"><span>' + esc(r.titleZh) + '</span><span class="tag muted">' + r.variants.length + ' 图</span></div><p class="muted" style="font-size:12px;margin:4px 0 0">' + esc(r.subtitleZh) + '</p><div class="muted" style="font-size:11px;margin-top:6px">' + (r.tags || []).map((t) => '#' + esc(t)).join(' ') + '</div></a></article>').join('');
-  return '<div class="page-head"><div><div class="eyebrow">Visual Rooms</div><h1 class="page-title">奇异图室</h1><p class="page-sub">' + rooms.length + ' 个主题房间：先看图，再读方法与边界；与图表站同源，全部由真实公开指标预计算生成。</p></div><div class="page-head-right"><a class="btn" href="#/duel">国家对决</a></div></div><div class="grid grid-2 room-grid" style="align-items:start">' + cards + '</div>';
+  const allRooms = state.rooms?.rooms || [];
+  const rooms = roomsFiltered();
+  const cards = rooms.map((r) => '<article class="card room-card" style="padding:14px;margin-bottom:12px"><a href="#/room/' + esc(r.slug) + '" style="text-decoration:none;color:inherit;display:block"><div class="room-thumb" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.08);margin-bottom:10px">' + r.variants[0].svg + '</div><div class="card-title"><span>' + esc(r.titleZh) + '</span><span class="tag muted">' + r.variants.length + ' 图</span></div><p class="muted" style="font-size:12px;margin:4px 0 0">' + esc(r.subtitleZh) + '</p><div class="muted" style="font-size:11px;margin-top:6px">' + (r.tags || []).map((t) => '#' + esc(t)).join(' ') + '</div></a></article>').join('') || '<div class="notice">没有匹配的图室，换个关键词试试。</div>';
+  return '<div class="page-head"><div><div class="eyebrow">Visual Rooms</div><h1 class="page-title">奇异图室</h1><p class="page-sub">' + allRooms.length + ' 个主题房间：先看图，再读方法与边界；与图表站同源，全部由真实公开指标预计算生成。</p></div><div class="page-head-right"><button class="btn" id="roomsShare" type="button">复制当前视图链接</button><a class="btn" href="#/duel">国家对决</a></div></div><div class="card" style="padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><input class="input input-search" id="roomsSearch" type="search" placeholder="搜索图室名称、说明或标签…" value="' + esc(state.roomQuery) + '" style="max-width:340px" /><span class="muted" id="roomsCount" style="font-size:11px">显示 ' + rooms.length + ' / 共 ' + allRooms.length + ' 个图室</span></div><div class="grid grid-2 room-grid" style="align-items:start">' + cards + '</div>';
+}
+function bindRooms(){
+  syncRoomsUrl();
+  const inp = $('#roomsSearch');
+  if (inp) inp.addEventListener('input', () => {
+    state.roomQuery = inp.value; const pos = inp.selectionStart;
+    const view = $('#view'); view.innerHTML = viewRooms(); bindGlobalOpeners(view); bindRooms();
+    const ni = $('#roomsSearch'); if (ni) { ni.focus(); try { ni.setSelectionRange(pos, pos); } catch {} }
+  });
+  $('#roomsShare')?.addEventListener('click', copyCurrentLink);
 }
 function viewRoom(slug) {
   const rooms = state.rooms?.rooms || [];
@@ -797,7 +856,7 @@ function viewCuriosities() {
   const grades = idx?.grades || {};
   const defs = [['all', '全部', total], ['contemporaneous', '同期相关', grades.contemporaneous || 0], ['descriptive', '描述性', grades.descriptive || 0], ['lead-signal', '领先信号', grades['lead-signal'] || 0]];
   const chips = defs.map(([k, l, n]) => `<button class="chip ${state.curiosityGrade === k ? 'active' : ''}" type="button" data-cgrade="${k}">${l} <span class="muted" style="font-size:10px">${n}</span></button>`).join('');
-  return `<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">${total} 组真实主题两两成图，并附研究笔记：首屏只加载 24 组卡片、所需研究笔记与指标分片，其余按需读取；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">${total} 组真实主题两两成图，并附研究笔记：首屏只加载 24 组卡片、所需研究笔记与指标分片，其余按需读取；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn" id="curiosityShare" type="button">复制当前视图链接</button><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div>
     <div class="card" style="margin-bottom:12px"><div class="chip-row" id="curiosityGradeChips" style="margin-bottom:10px">${chips}</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input class="input input-search" id="curiositySearch" type="search" placeholder="搜索主题名称、指标代码…" value="${esc(state.curiosityQuery)}" style="max-width:320px" /><span class="muted" id="curiosityCount" style="font-size:11px"></span></div></div>
     <div class="grid grid-2" id="curiosityGrid" style="align-items:start"><div class="muted" style="padding:20px">正在加载图卡与研究笔记…</div></div>
     <div style="text-align:center;margin-top:16px"><button class="btn" id="curiosityMore" type="button">显示更多</button></div>`;
@@ -831,17 +890,26 @@ async function renderCuriosityGrid() {
   const more = $('#curiosityMore');
   if (more) { more.style.display = list.length > state.curiosityLimit ? 'inline-flex' : 'none'; more.textContent = `显示更多（已显示 ${shown.length} / ${list.length}）`; }
 }
+function syncCuriositiesUrl(){
+  const p=new URLSearchParams();
+  if(state.curiosityQuery.trim())p.set('q',state.curiosityQuery.trim());
+  if(state.curiosityGrade!=='all')p.set('grade',state.curiosityGrade);
+  updateHashQuery('/curiosities',p);
+}
 function bindCuriosities() {
+  syncCuriositiesUrl();
   const gradeChips = $('#curiosityGradeChips');
   if (gradeChips) {
     $$('[data-cgrade]', gradeChips).forEach((b) => b.addEventListener('click', () => {
       state.curiosityGrade = b.dataset.cgrade; state.curiosityLimit = 24;
       $$('[data-cgrade]', gradeChips).forEach((x) => x.classList.toggle('active', x === b));
+      syncCuriositiesUrl();
       renderCuriosityGrid();
     }));
   }
   const search = $('#curiositySearch');
-  if (search) search.addEventListener('input', () => { state.curiosityQuery = search.value; state.curiosityLimit = 24; renderCuriosityGrid(); });
+  if (search) search.addEventListener('input', () => { state.curiosityQuery = search.value; state.curiosityLimit = 24; syncCuriositiesUrl(); renderCuriosityGrid(); });
+  $('#curiosityShare')?.addEventListener('click', copyCurrentLink);
   $('#curiosityMore')?.addEventListener('click', () => { state.curiosityLimit += 24; renderCuriosityGrid(); });
   $('#randomCuriosity')?.addEventListener('click', async () => {
     const list = curiosityFiltered(); if (!list.length) return;
@@ -1100,10 +1168,10 @@ function bindValuation(tab) {
 
 /* ---------- portfolio lab ---------- */
 const ASSETS = [
-  { key: 'nasdaq', name: '纳斯达克综合指数', indId: 'nasdaq-composite', seriesKey: 'nasdaq', color: 'var(--accent)' },
-  { key: 'brent', name: '布伦特原油现货', indId: 'crude-oil', seriesKey: 'brent', color: 'var(--gold)' },
-  { key: 'usdcny', name: '美元兑人民币', indId: 'usdcny', seriesKey: 'usdcny', color: 'var(--down)' },
-  { key: 'usdjpy', name: '美元兑日元', indId: 'usdjpy', seriesKey: 'usdjpy', color: 'var(--chart-series-4, #8a5fa6)' }
+  { key: 'nasdaq', name: '纳斯达克综合指数', indId: 'nasdaq-composite', seriesKey: 'nasdaq', color: 'var(--accent)', assetClass: '股票', assetClassEn: 'Equity', region: '美国', regionEn: 'United States' },
+  { key: 'brent', name: '布伦特原油现货', indId: 'crude-oil', seriesKey: 'brent', color: 'var(--gold)', assetClass: '商品', assetClassEn: 'Commodity', region: '全球', regionEn: 'Global' },
+  { key: 'usdcny', name: '美元兑人民币', indId: 'usdcny', seriesKey: 'usdcny', color: 'var(--down)', assetClass: '外汇', assetClassEn: 'FX', region: '中国', regionEn: 'China' },
+  { key: 'usdjpy', name: '美元兑日元', indId: 'usdjpy', seriesKey: 'usdjpy', color: 'var(--chart-series-4, #8a5fa6)', assetClass: '外汇', assetClassEn: 'FX', region: '日本', regionEn: 'Japan' }
 ];
 function buildPortfolioData() {
   const maps = ASSETS.map((a) => {
@@ -1136,8 +1204,15 @@ function renderPortfolioView() {
       </div>
       <div class="stack">
         <div class="grid grid-4" id="portfolioStats"></div>
+        <div class="card" id="portfolioDecomp"></div>
         <div class="card"><div class="card-title"><span>组合累计净值（基期 = 100）</span><span class="tag muted">近 3 年 · 日频</span></div><div class="chart-box" id="portfolioChart"><div class="chart-tip"></div></div></div>
         <div class="card"><div class="card-title"><span>日收益率相关性矩阵</span><span class="tag muted">近 3 年</span></div><div class="table-wrap" style="border:0"><table class="data heat" id="corrTable"></table></div></div>
+        <div class="card" id="portfolioBench"></div>
+        <div class="card" id="portfolioXray"></div>
+        <div class="card"><div class="card-title"><span>TTWROR 与 IRR：两种收益口径</span><span class="tag muted">教育解释</span></div>
+          <p style="font-size:12.5px;line-height:1.65;color:var(--secondary);margin:6px 0">TTWROR（时间加权收益率）把每个子区间收益连乘，消除外部现金流时点的影响，适合评价策略/组合本身；IRR（内部收益率/资金加权收益率）按每笔投入与取出的大小和时点解方程，反映投资者实际资金的回报。两者在本页这种“期初一次性投入、期间无申赎”的教学组合里数值相同；一旦有定投、赎回或再平衡现金流，IRR 可能显著偏离 TTWROR。</p>
+          <p style="font-size:12px;color:var(--muted);margin:0">本页不建模申赎与再平衡，因此 IRR 示例从略；这是口径教育，不是个性化投资建议。</p>
+        </div>
       </div>
     </div>`;
 }
@@ -1189,6 +1264,32 @@ function updatePortfolio() {
     return `<td style="background:${bg}">${fmt(v, 2)}</td>`;
   };
   $('#corrTable').innerHTML = `<thead><tr><th></th>${ASSETS.map((a) => `<th style="text-align:center">${esc(a.name)}</th>`).join('')}</tr></thead><tbody>${ASSETS.map((a, i) => `<tr><td class="rowh">${esc(a.name)}</td>${corr[i].map(cell).join('')}</tr>`).join('')}</tbody>`;
+  // R83 / Wave E3: configuration decomposition, benchmark comparison and risk X-ray (educational only)
+  const classW = {}, regionW = {};
+  for (const a of ASSETS) { classW[a.assetClass] = (classW[a.assetClass] || 0) + weights[a.key]; regionW[a.region] = (regionW[a.region] || 0) + weights[a.key]; }
+  const bar = (label, v) => `<div style="display:grid;grid-template-columns:86px 1fr 56px;gap:8px;align-items:center;margin:5px 0"><span style="font-size:12px;color:var(--secondary)">${esc(label)}</span><span style="height:8px;border-radius:4px;background:var(--surface-3);overflow:hidden"><span style="display:block;height:100%;width:${Math.round(v * 100)}%;background:var(--accent);border-radius:4px"></span></span><b class="mono" style="font-size:11.5px;text-align:right">${fmt(v * 100, 0)}%</b></div>`;
+  const decompEl = $('#portfolioDecomp');
+  if (decompEl) decompEl.innerHTML = `<div class="card-title"><span>配置分解</span><span class="tag muted">资产类别 / 地区</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:6px"><div><div class="muted" style="font-size:11px;font-weight:600;margin-bottom:4px">按资产类别（自动归一化）</div>${Object.entries(classW).map(([k, v]) => bar(k, v)).join('')}</div><div><div class="muted" style="font-size:11px;font-weight:600;margin-bottom:4px">按地区/敞口</div>${Object.entries(regionW).map(([k, v]) => bar(k, v)).join('')}</div></div>`;
+  const benchR = returns.map((r) => r.reduce((s, x) => s + x, 0) / r.length);
+  const meanB = benchR.reduce((s, x) => s + x, 0) / n;
+  const varB = benchR.reduce((s, x) => s + (x - meanB) ** 2, 0) / (n - 1);
+  const volB = Math.sqrt(varB * 252) * 100;
+  const annB = (Math.pow(1 + benchR.reduce((acc, r) => acc * (1 + r), 1), 252 / n) - 1) * 100;
+  let cumB = 100, peakB = 100, ddB = 0; for (const r of benchR) { cumB *= 1 + r; peakB = Math.max(peakB, cumB); ddB = Math.min(ddB, cumB / peakB - 1); }
+  const benchEl = $('#portfolioBench');
+  if (benchEl) benchEl.innerHTML = `<div class="card-title"><span>基准对比</span><span class="tag muted">等权基准 25 / 25 / 25 / 25</span></div><div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>口径</th><th class="num">年化收益</th><th class="num">年化波动</th><th class="num">最大回撤</th><th class="num">与基准超额</th></tr></thead><tbody><tr><td>当前组合</td><td class="num">${fmt(annRet, 2)}%</td><td class="num">${fmt(vol, 2)}%</td><td class="num">${fmt(maxDd * 100, 2)}%</td><td class="num ${trendClass(annRet - annB)}">${fmt(annRet - annB, 2)} pp</td></tr><tr><td>等权基准（同四资产）</td><td class="num">${fmt(annB, 2)}%</td><td class="num">${fmt(volB, 2)}%</td><td class="num">${fmt(ddB * 100, 2)}%</td><td class="num">—</td></tr></tbody></table></div><p class="muted" style="font-size:11px;margin:8px 0 0">基准只是同一组教学资产的等权参照，不代表市场基准或可投资组合；历史超额不代表未来。</p>`;
+  const maxWeight = Math.max(...ASSETS.map((a) => weights[a.key]));
+  const fxWeight = classW['外汇'] || 0, commodityWeight = classW['商品'] || 0, equityWeight = classW['股票'] || 0;
+  const maxCorrPair = (() => { let best = { a: '', b: '', v: 0 }; for (let i = 0; i < ASSETS.length; i++) for (let j = i + 1; j < ASSETS.length; j++) if (Math.abs(corr[i][j]) > Math.abs(best.v)) best = { a: ASSETS[i].name, b: ASSETS[j].name, v: corr[i][j] }; return best; })();
+  const flags = [];
+  if (maxWeight > 0.5) flags.push(`单一资产权重 ${fmt(maxWeight * 100, 0)}%（>50%）：集中度偏高——仅作教学提示，不是个性化建议`);
+  if (fxWeight > 0.5) flags.push(`外汇相关资产合计 ${fmt(fxWeight * 100, 0)}%（>50%）：汇率敞口集中`);
+  if (commodityWeight > 0.4) flags.push(`商品类资产 ${fmt(commodityWeight * 100, 0)}%（>40%）：商品波动与周期敏感`);
+  if (equityWeight > 0.7) flags.push(`股票类资产 ${fmt(equityWeight * 100, 0)}%（>70%）：权益风险集中`);
+  if (Math.abs(maxCorrPair.v) > 0.7) flags.push(`相关性最高的一组：${maxCorrPair.a} 与 ${maxCorrPair.b}（r=${fmt(maxCorrPair.v, 2)}），分散效果可能有限`);
+  if (!flags.length) flags.push('当前权重未触发本页阈值规则；仍需结合自身期限、流动性与风险承受能力独立判断。');
+  const xrayEl = $('#portfolioXray');
+  if (xrayEl) xrayEl.innerHTML = `<div class="card-title"><span>X-ray 风险检查</span><span class="tag muted">规则化提示 · 非建议</span></div><ul style="font-size:12.5px;line-height:1.7;color:var(--secondary);margin:6px 0 0;padding-left:18px">${flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul><p class="muted" style="font-size:11px;margin:8px 0 0">X-ray 仅检查权重集中度、资产类别/地区集中与样本相关性，不预测收益、不做适当性评估、不接券商账户。</p>`;
 }
 function bindPortfolio() {
   const box = $('#weightSliders');
@@ -1421,22 +1522,47 @@ function bindExplore() {
   $$('[data-quick-dataset]').forEach((b) => b.addEventListener('click', () => setExploreDataset(b.dataset.quickDataset)));
 }
 
+function sourcesFiltered(){
+  const q=state.sourceQuery.trim().toLowerCase();
+  const all=state.macro.indicators;
+  if(!q)return all;
+  return all.filter(ind=>[ind.titleZh,ind.titleEn||'',ind.sourceZh||'',ind.sourceEn||'',ind.sourceId||'',ind.group||'',ind.id].join(' ').toLowerCase().includes(q));
+}
+function syncSourcesUrl(){
+  const p=new URLSearchParams();
+  if(state.sourceQuery.trim())p.set('q',state.sourceQuery.trim());
+  updateHashQuery('/sources',p);
+}
 function viewSources() {
-  const rows = state.macro.indicators.map((ind) => {
+  const all = state.macro.indicators;
+  const list = sourcesFiltered();
+  const rows = list.map((ind) => {
     const st = seriesStats(ind);
     return `<tr><td>${esc(ind.titleZh)}</td><td>${esc(groupLabel(ind.group))}</td><td>${esc(ind.frequency || '')}</td><td>${esc(ind.unitZh || '')}</td><td class="num">${esc(fmtVal(st.latest?.[1]))}</td><td class="mono">${esc(st.latest?.[0] || '')}</td><td><a class="link-ext" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">${esc(ind.sourceZh || '来源')} ↗</a></td></tr>`;
-  }).join('');
+  }).join('') || '<tr><td colspan="7" class="muted" style="padding:18px">没有匹配的数据来源，换个关键词试试。</td></tr>';
   return `
-    <div class="page-head"><div><div class="eyebrow">Data & Provenance</div><h1 class="page-title">数据与来源</h1><p class="page-sub">每个数字都能追溯来源、日期和口径。实验版只使用 51invest 数据观象台合并快照：${state.macro.indicators.length} 项宏观、金融、人口、环境、资源与日常生活指标，不包含公司财报数据。</p></div></div>
+    <div class="page-head"><div><div class="eyebrow">Data & Provenance</div><h1 class="page-title">数据与来源</h1><p class="page-sub">每个数字都能追溯来源、日期和口径。实验版只使用 51invest 数据观象台合并快照：${all.length} 项宏观、金融、人口、环境、资源与日常生活指标，不包含公司财报数据。</p></div><div class="page-head-right"><button class="btn" id="sourcesShare" type="button">复制当前视图链接</button></div></div>
     <div class="grid grid-1">
       <div class="card"><div class="card-title"><span>宏观与生活数据快照</span><span class="tag muted">read-only copy</span></div>
-        <div class="detail-meta" style="grid-template-columns:repeat(2,1fr);margin-top:0"><div><span>快照 ID</span><b>${esc(state.macro.snapshotId)}</b></div><div><span>抓取时间</span><b>${esc((state.macro.retrievedAt || '').slice(0, 10))}</b></div><div><span>指标数</span><b>${state.macro.indicators.length} 项</b></div><div><span>来源</span><b>51invest 观象台 · CC BY 4.0</b></div></div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">指标来自 FRED（含美国财政部、BLS、CBOE 等原始发布方）、腾讯财经公开日 K 接口、世界银行 WDI（CC BY 4.0）等，逐项许可见下表及原始来源页。非商业展示；原始序列版权归各自发布方。</p>
+        <div class="detail-meta" style="grid-template-columns:repeat(2,1fr);margin-top:0"><div><span>快照 ID</span><b>${esc(state.macro.snapshotId)}</b></div><div><span>抓取时间</span><b>${esc((state.macro.retrievedAt || '').slice(0, 10))}</b></div><div><span>指标数</span><b>${state.macro.indicators.length} 项</b></div><div><span>来源</span><b>51invest 观象台 · 各来源许可（见指标详情与来源台账）</b></div></div>
+        <p class="muted" style="font-size:12px;margin:10px 0 0">指标来自各原始发布机构与公开数据镜像（含 FRED、世界银行 WDI、IMF WEO、OECD、各央行与统计局等），逐项许可见下表链接与 51invest 公开来源总台账。非商业展示；原始序列版权归各自发布方。</p>
       </div>
     </div>
     <div class="notice" style="margin-top:12px"><strong>实验版边界：</strong>不接入实时行情、券商账户或交易；不构成任何投资建议。本页不提供数据下载 API，仅作产品形态验证。</div>
-    <div class="section-head"><h2>宏观指标来源清单</h2><span class="muted" style="font-size:11px">共 ${state.macro.indicators.length} 项</span></div>
+    <div class="section-head"><h2>宏观指标来源清单</h2><span class="muted" style="font-size:11px" id="sourcesCount">筛选 ${list.length} / 共 ${all.length} 项</span></div>
+    <div class="card" style="padding:10px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input class="input input-search" id="sourceSearch" type="search" placeholder="搜索来源、指标名称或代码…例如 IMF / OECD / 加拿大" value="${esc(state.sourceQuery)}" style="max-width:380px" /><button class="btn" id="sourceClear" type="button">清空</button></div>
     <div class="table-wrap"><table class="data"><thead><tr><th>指标</th><th>分组</th><th>频率</th><th>单位</th><th class="num">最新值</th><th>最新日期</th><th>来源</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function bindSources(){
+  syncSourcesUrl();
+  const inp=$('#sourceSearch');
+  if(inp) inp.addEventListener('input',()=>{
+    state.sourceQuery=inp.value; const pos=inp.selectionStart;
+    const view=$('#view'); view.innerHTML=viewSources(); bindGlobalOpeners(view); bindSources();
+    const ni=$('#sourceSearch'); if(ni){ ni.focus(); try{ ni.setSelectionRange(pos,pos); }catch{} }
+  });
+  $('#sourceClear')?.addEventListener('click',()=>{ state.sourceQuery=''; const view=$('#view'); view.innerHTML=viewSources(); bindGlobalOpeners(view); bindSources(); });
+  $('#sourcesShare')?.addEventListener('click',copyCurrentLink);
 }
 function viewAbout() {
   return `
@@ -1452,7 +1578,7 @@ function viewAbout() {
         <div class="card-title"><span>边界与声明</span></div>
         <ul style="font-size:12.5px;color:var(--secondary);padding-left:18px;margin:0">
           <li style="margin-bottom:6px">所有估值计算器（DCF、债券、组合）都是基于假设的教学测算，<strong>不是投资建议、不是目标价、不是收益预测</strong>。</li>
-          <li style="margin-bottom:6px">宏观与主题数据为观象台合并快照（最新 ${state.macro.snapshotId}，含 2026-12-22 与 2026-12-29 两期）；不再包含公司财报数据，所有内容只围绕宏观、日常生活与另类数据洞察。</li>
+          <li style="margin-bottom:6px">宏观与主题数据为观象台合并快照（最新 ${state.macro.snapshotId}，含 2026-12-22、2026-12-29 与 2026-12-30 多期）；不再包含公司财报数据，所有内容只围绕宏观、日常生活与另类数据洞察。</li>
           <li style="margin-bottom:6px">本页已设置 noindex/nofollow 与 robots 禁止抓取，未从 51invest 主站链接；仅用于小范围测试。</li>
           <li>正式版本若推进，将在 51invest 既有设计规范、法务与来源台账体系内重建，并逐项补齐数据许可与审核记录。</li>
         </ul>
@@ -1481,6 +1607,26 @@ async function renderRoute() {
     const tp = params.get('type'); if (tp) state.explore.chartType = tp;
     if (params.has('series')) state.explore.selectedSeries = params.get('series').split(',').filter(Boolean);
   }
+  if (path === '/pairing') {
+    if (params.has('q')) state.compareQuery = params.get('q');
+    if (params.has('cat')) state.compareCat = params.get('cat');
+    if (params.has('ids')) {
+      const valid = params.get('ids').split(',').filter((id) => state.macro.indicators.some((x) => x.id === id));
+      if (valid.length) state.compareIds = valid.slice(0, 10);
+    }
+  }
+  if (path === '/world') {
+    if (params.has('group')) state.worldGroup = params.get('group');
+    if (params.has('freq')) state.worldFreq = params.get('freq');
+    if (params.has('theme')) state.worldTheme = params.get('theme');
+    if (params.has('q')) state.worldQuery = params.get('q');
+  }
+  if (path === '/curiosities') {
+    if (params.has('q')) state.curiosityQuery = params.get('q');
+    if (params.has('grade')) state.curiosityGrade = params.get('grade');
+  }
+  if (path === '/sources') state.sourceQuery = params.get('q') || '';
+  if (path === '/rooms') state.roomQuery = params.get('q') || '';
   try {
     if (path === '/explore') await ensureIndicator(state.explore.datasetId || 'life-expectancy');
     else if (path === '/pairing') await ensureIdsLoaded(state.compareIds);
@@ -1499,15 +1645,15 @@ async function renderRoute() {
   else if (path === '/explore') { html = viewExplore(); after = bindExplore; navKey = 'explore'; }
   else if (path === '/world') { html = viewWorld(); after = bindWorld; navKey = 'world'; }
   else if (path === '/pairing') { html = viewPairing(); after = bindPairing; navKey = 'pairing'; }
-  else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; }
-  else if (path === '/rooms') { html = viewRooms(); navKey = 'rooms'; }
+  else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; navKey = 'curiosities'; }
+  else if (path === '/rooms') { html = viewRooms(); after = bindRooms; navKey = 'rooms'; }
   else if (path.startsWith('/room/')) { html = viewRoom(decodeURIComponent(path.slice('/room/'.length))); navKey = 'rooms'; }
   else if (path === '/duel') { html = viewDuel(); navKey = 'rooms'; }
-  else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
+  else if (path === '/macro') { html = viewMacro(); after = bindMacro; navKey = 'macro'; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; html = viewValuation(tab); after = () => bindValuation(tab); navKey = 'valuation'; }
   else if (path === '/portfolio') { html = renderPortfolioView(); after = bindPortfolio; navKey = 'portfolio'; }
-  else if (path === '/sources') { html = viewSources(); }
-  else if (path === '/about') { html = viewAbout(); }
+  else if (path === '/sources') { html = viewSources(); after = bindSources; navKey = 'sources'; }
+  else if (path === '/about') { html = viewAbout(); navKey = 'about'; }
   else { location.hash = '#/overview'; return; }
   view.innerHTML = html;
   $$('#mainNav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
@@ -1548,7 +1694,15 @@ function refreshStarButtons() {
   });
 }
 
-/* ---------- command palette ---------- */
+/* ---------- command palette + command bar + shortcuts (R82 / Wave D1) ---------- */
+const COMMAND_EXAMPLES = [
+  { label: '/room debt-growth-mirror', sub: '打开图室：债务与增长双面镜' },
+  { label: '/compare 通胀', sub: '多主题对比并搜索“通胀”' },
+  { label: '/source imf', sub: '数据与来源中筛选 IMF' },
+  { label: '/dataset imf-weo-inflation', sub: '数据画板打开 IMF WEO 通胀' },
+  { label: '/curiosities', sub: '打开奇趣图集' },
+  { label: '/help', sub: '查看快捷键与命令说明' }
+];
 function buildPaletteIndex() {
   const items = [];
   for (const ind of state.macro.indicators) items.push({ kind: '指标', label: ind.titleZh, sub: `${ind.frequency || ''} · ${ind.unitZh || ''}`, action: () => { closeModals(); openIndicator(ind.id); } });
@@ -1556,32 +1710,96 @@ function buildPaletteIndex() {
   items.push({ kind: '工具', label: 'DCF 估值计算器', sub: '估值', action: () => { closeModals(); location.hash = '#/valuation'; } });
   items.push({ kind: '工具', label: '债券计算器', sub: '固定收益', action: () => { closeModals(); location.hash = '#/valuation?tab=bond'; } });
   items.push({ kind: '工具', label: '组合风险实验室', sub: 'Portfolio', action: () => { closeModals(); location.hash = '#/portfolio'; } });
-  items.push({ kind: '工具', label: '奇异图室', sub: '16 个主题图室', action: () => { closeModals(); location.hash = '#/rooms'; } });
+  items.push({ kind: '工具', label: '奇异图室', sub: `${state.rooms?.rooms?.length || '36'} 个主题图室`, action: () => { closeModals(); location.hash = '#/rooms'; } });
   items.push({ kind: '工具', label: '国家对决卡', sub: '国家平行对照', action: () => { closeModals(); location.hash = '#/duel'; } });
+  items.push({ kind: '工具', label: '奇趣图集', sub: `${state.curiosityIndex?.count || '357'} 组对照`, action: () => { closeModals(); location.hash = '#/curiosities'; } });
   items.push({ kind: '页面', label: '数据与来源', sub: 'Provenance', action: () => { closeModals(); location.hash = '#/sources'; } });
   return items;
 }
-function openPalette() {
+function runCommand(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return;
+  const normalized = text === '?' ? '/help' : text.startsWith('/') ? text : '/' + text;
+  const parts = normalized.replace(/^\//, '').split(/\s+/);
+  const name = parts[0].toLowerCase();
+  const arg = parts.slice(1).join(' ').trim();
+  try {
+    const hist = JSON.parse(localStorage.getItem('tw-cmd-history') || '[]');
+    const entry = '/' + name + (arg ? ' ' + arg : '');
+    if (!Array.isArray(hist) || hist[0] !== entry) { const next = [entry, ...(Array.isArray(hist) ? hist.filter((x) => x !== entry) : [])].slice(0, 8); localStorage.setItem('tw-cmd-history', JSON.stringify(next)); }
+  } catch {}
+  if (name === 'help') { openShortcuts(); return; }
+  if (name === 'room') {
+    closeModals();
+    if (!arg) { goHash('#/rooms'); return; }
+    ensureRooms().then(() => {
+      const rooms = state.rooms?.rooms || [];
+      if (rooms.some((r) => r.slug === arg)) goHash('#/room/' + encodeURIComponent(arg));
+      else { toast('未找到图室：' + arg); goHash('#/rooms'); }
+    }).catch((e) => toast('图室加载失败：' + e.message));
+    return;
+  }
+  if (name === 'compare') { closeModals(); state.compareQuery = arg; state.compareCat = 'all'; goHash('#/pairing' + (arg ? '?q=' + encodeURIComponent(arg) : '')); return; }
+  if (name === 'source') { closeModals(); state.sourceQuery = arg; goHash('#/sources' + (arg ? '?q=' + encodeURIComponent(arg) : '')); return; }
+  if (name === 'dataset') {
+    closeModals();
+    if (!arg) { goHash('#/explore'); return; }
+    if (!state.macro.indicators.some((i) => i.id === arg)) { toast('未找到数据集：' + arg); return; }
+    state.explore.datasetId = arg; state.explore.range = 'ALL'; state.explore.selectedSeries = null; state.explore.palette = 'vivid'; state.explore.chartType = 'area';
+    goHash('#/explore?dataset=' + encodeURIComponent(arg) + '&range=ALL&palette=vivid&type=area');
+    return;
+  }
+  if (name === 'curiosities') { closeModals(); state.curiosityQuery = arg; state.curiosityLimit = 24; state.curiosityGrade = 'all'; goHash('#/curiosities' + (arg ? '?q=' + encodeURIComponent(arg) : '')); return; }
+  closeModals();
+  toast('未知命令 /' + name + '，输入 /help 查看可用命令');
+}
+function openShortcuts() {
+  closeModals();
+  const el = $('#shortcutsModal'); if (!el) return;
+  el.hidden = false; document.body.style.overflow = 'hidden';
+}
+function openPalette(mode = 'search') {
   const modal = $('#paletteModal');
+  state.paletteMode = mode;
   modal.hidden = false; document.body.style.overflow = 'hidden';
-  const input = $('#paletteInput'); input.value = ''; input.focus();
+  const input = $('#paletteInput');
+  input.value = '';
+  input.placeholder = mode === 'command' ? '输入命令，如 /room debt-growth-mirror · /compare 通胀 · /source imf · ? 快捷键' : '搜索指标 / 工具…';
+  input.focus();
   renderPalette('');
 }
 function renderPalette(q) {
   const ql = q.trim().toLowerCase();
+  const box = $('#paletteResults');
+  if (state.paletteMode === 'command') {
+    let history = [];
+    try { history = JSON.parse(localStorage.getItem('tw-cmd-history') || '[]') || []; } catch {}
+    const allItems = [...(Array.isArray(history) ? history.map((h) => ({ label: h, sub: '最近命令' })) : []), ...COMMAND_EXAMPLES].filter((it, i, arr) => arr.findIndex((x) => x.label === it.label) === i);
+    const results = allItems.filter((it) => !ql || it.label.toLowerCase().includes(ql) || it.sub.toLowerCase().includes(ql));
+    state.paletteResults = results;
+    state.paletteIndex = Math.max(0, Math.min(0, results.length - 1));
+    box.innerHTML = (results.length ? results.map((it, i) => `<div class="palette-item ${i === 0 ? 'active' : ''}" data-ci="${i}"><span>${esc(it.label)}</span><span class="kind">${esc(it.kind || '命令')} · ${esc(it.sub)}</span></div>`).join('') : '<div class="palette-empty">自定义命令：输入 /room slug、/compare 关键词、/source 关键词、/dataset id、/curiosities 或 /help 后回车</div>') + `<div class="command-hint">直接输入命令后按 Enter 执行；最近命令只保存在本地浏览器（tw-cmd-history），不上传。</div>`;
+    $$('.palette-item', box).forEach((el) => el.addEventListener('click', () => runCommand(results[Number(el.dataset.ci)].label)));
+    return;
+  }
   const results = state.paletteItems.filter((it) => !ql || `${it.label} ${it.sub} ${it.kind}`.toLowerCase().includes(ql)).slice(0, 40);
   state.paletteResults = results;
   state.paletteIndex = Math.max(0, Math.min(state.paletteIndex, results.length - 1));
-  const box = $('#paletteResults');
   box.innerHTML = results.length ? results.map((it, i) => `<div class="palette-item ${i === state.paletteIndex ? 'active' : ''}" data-pi="${i}"><span>${esc(it.label)}</span><span class="kind">${esc(it.kind)} · ${esc(it.sub)}</span></div>`).join('') : '<div class="palette-empty">没有匹配项</div>';
   $$('.palette-item', box).forEach((el) => el.addEventListener('click', () => results[Number(el.dataset.pi)].action()));
 }
 function initPalette() {
   state.paletteItems = buildPaletteIndex();
-  $('#searchTrigger').addEventListener('click', openPalette);
+  $('#searchTrigger').addEventListener('click', () => openPalette('search'));
+  $('#commandTrigger')?.addEventListener('click', () => openPalette('command'));
   const input = $('#paletteInput');
   input.addEventListener('input', () => { state.paletteIndex = 0; renderPalette(input.value); });
   input.addEventListener('keydown', (ev) => {
+    if (state.paletteMode === 'command') {
+      if (ev.key === 'Enter') { ev.preventDefault(); runCommand(input.value); }
+      else if (ev.key === 'Escape') closeModals();
+      return;
+    }
     const list = state.paletteResults || [];
     if (ev.key === 'ArrowDown') { ev.preventDefault(); state.paletteIndex = Math.min(list.length - 1, state.paletteIndex + 1); renderPalette(input.value); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); state.paletteIndex = Math.max(0, state.paletteIndex - 1); renderPalette(input.value); }
@@ -1606,7 +1824,11 @@ function initTheme() {
 function initGlobalEvents() {
   window.addEventListener('hashchange', renderRoute);
   document.addEventListener('keydown', (ev) => {
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); openPalette(); return; }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); openPalette('search'); return; }
+    const tag = (ev.target && ev.target.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (ev.target && ev.target.isContentEditable);
+    if (!typing && ev.key === '/') { ev.preventDefault(); openPalette('command'); return; }
+    if (!typing && ev.key === '?') { ev.preventDefault(); openShortcuts(); return; }
     if (ev.key === 'Escape') closeModals();
   });
   $$('.modal-backdrop').forEach((bd) => bd.addEventListener('click', (ev) => { if (ev.target === bd) closeModals(); }));

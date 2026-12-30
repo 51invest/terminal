@@ -15,6 +15,7 @@ const paletteColors = (name) => PALETTES[name] || PALETTES.vivid;
 const state = {
   macro: null,
   curiosities: null,
+  rooms: null,
   watch: loadWatch(),
   macroGroup: 'all',
   macroQuery: '',
@@ -644,6 +645,25 @@ function translatorSVG(title,big,sub,color){
 function bindTranslator(){
  const run=()=>{const k=$('#trKind')?.value||'electricity',v=Number($('#trVal')?.value||0);let html='';if(k==='electricity'){html=translatorSVG('相当于手机充电','≈ '+(v/0.012).toFixed(0)+' 次','假设每次充电 12 Wh；公式：用电量 ÷ 12 Wh','var(--chart-1, #e4572e)')+translatorSVG('相当于 LED 照明','≈ '+(v/0.01).toFixed(0)+' 小时','假设 10 W LED 灯；公式：用电量 ÷ 10 W','var(--chart-2, #2d6cdf)');}else if(k==='co2'){html=translatorSVG('相当于汽油排放','≈ '+(v/0.17).toFixed(0)+' 升','假设 2.3 kg CO₂/升；公式：排放量 ÷ 2.3','var(--chart-1, #e4572e)')+translatorSVG('相当于树木吸收','≈ '+(v/4.6).toFixed(0)+' 棵·年','假设 4.6 kg CO₂/棵/年，示意值','var(--chart-3, #2e8b57)');}else{html=translatorSVG('相当于多少升','≈ '+(v*3.785).toFixed(1)+' 升','1 加仑 = 3.785 升','var(--chart-2, #2d6cdf)')+translatorSVG('相当于多少 CO₂','≈ '+(v*3.785*2.3).toFixed(0)+' kg','假设 2.3 kg CO₂/升','var(--chart-1, #e4572e)');}$('#trOut').innerHTML='<div class="grid grid-2" style="align-items:start">'+html+'</div><div class="muted" style="font-size:11px;margin-top:8px">换算系数为公开近似值，仅用于感知数量级，不构成精确核算或投资建议。</div>';};
  $('#trRun')?.addEventListener('click',run); run();
+}
+function viewRooms() {
+  const rooms = state.rooms?.rooms || [];
+  const cards = rooms.map((r) => '<article class="card room-card" style="padding:14px;margin-bottom:12px"><a href="#/room/' + esc(r.slug) + '" style="text-decoration:none;color:inherit;display:block"><div class="room-thumb" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.08);margin-bottom:10px">' + r.variants[0].svg + '</div><div class="card-title"><span>' + esc(r.titleZh) + '</span><span class="tag muted">' + r.variants.length + ' 图</span></div><p class="muted" style="font-size:12px;margin:4px 0 0">' + esc(r.subtitleZh) + '</p><div class="muted" style="font-size:11px;margin-top:6px">' + (r.tags || []).map((t) => '#' + esc(t)).join(' ') + '</div></a></article>').join('');
+  return '<div class="page-head"><div><div class="eyebrow">Visual Rooms</div><h1 class="page-title">奇异图室</h1><p class="page-sub">' + rooms.length + ' 个主题房间：先看图，再读方法与边界；与图表站同源，全部由真实公开指标预计算生成。</p></div><div class="page-head-right"><a class="btn" href="#/duel">国家对决</a></div></div><div class="grid grid-2 room-grid" style="align-items:start">' + cards + '</div>';
+}
+function viewRoom(slug) {
+  const rooms = state.rooms?.rooms || [];
+  const room = rooms.find((r) => r.slug === slug);
+  if (!room) return '<div class="page-head"><div><h1 class="page-title">未找到图室</h1><p class="page-sub"><a href="#/rooms">返回奇异图室</a></p></div></div>';
+  const cards = room.variants.map((v) => '<article class="card" style="padding:14px;margin-bottom:12px"><div class="card-title"><span>' + esc(v.labelZh) + '</span></div><div class="room-chart" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.05);margin:8px 0">' + v.svg + '</div><p class="muted" style="font-size:12px;margin:4px 0 8px">' + esc(v.captionZh) + '</p><div class="chip-row">' + (v.indicatorIds || []).map((id) => '<button class="chip" type="button" data-open-ind="' + esc(id) + '">' + esc(id) + '</button>').join('') + '</div></article>').join('');
+  const links = (room.indicatorIds || []).map((id) => '<button class="chip" type="button" data-open-ind="' + esc(id) + '">' + esc(id) + '</button>').join('');
+  return '<div class="page-head"><div><div class="eyebrow">Visual Room · ' + esc(room.slug) + '</div><h1 class="page-title">' + esc(room.titleZh) + '</h1><p class="page-sub">' + esc(room.subtitleZh) + '</p></div><div class="page-head-right"><a class="btn" href="#/rooms">← 全部图室</a></div></div><div class="notice" style="margin-bottom:12px"><strong>如何读：</strong>' + esc(room.howZh) + '</div><div class="grid grid-2" style="align-items:start">' + cards + '</div><div class="card" style="padding:14px;margin-top:12px"><div class="card-title"><span>数据与方法</span></div><p style="font-size:13px">' + esc(room.methodZh) + '</p><p class="muted" style="font-size:12px">边界：' + esc((room.limitsZh || []).join(' ')) + '</p><div class="chip-row" style="margin-top:8px">' + links + '</div><p class="muted" style="font-size:11px;margin-top:8px">与图表站同源：' + esc('https://charts.51invest.com/rooms/' + room.slug + '/') + '</p></div>';
+}
+function viewDuel() {
+  const room = (state.rooms?.rooms || []).find((r) => r.slug === 'country-duel');
+  if (!room) return viewRooms();
+  const cards = room.variants.map((v) => '<article class="card" style="padding:14px;margin-bottom:12px"><div class="card-title"><span>' + esc(v.labelZh) + '</span></div><div class="room-chart" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.05);margin:8px 0">' + v.svg + '</div><p class="muted" style="font-size:12px">' + esc(v.captionZh) + '</p></article>').join('');
+  return '<div class="page-head"><div><div class="eyebrow">Country Duel</div><h1 class="page-title">国家对决卡</h1><p class="page-sub">' + esc(room.subtitleZh) + '</p></div><div class="page-head-right"><a class="btn" href="#/rooms">← 全部图室</a></div></div><p class="muted" style="font-size:12px;margin-bottom:12px">' + esc(room.howZh) + '</p><div class="grid grid-2" style="align-items:start">' + cards + '</div>';
 }
 function viewCuriosities() {
  const list = state.curiosities?.curiosities || [];
@@ -1287,6 +1307,9 @@ function renderRoute() {
   else if (path === '/pairing') { html = viewPairing(); after = bindPairing; navKey = 'pairing'; }
   
   else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; }
+  else if (path === '/rooms') { html = viewRooms(); navKey = 'rooms'; }
+  else if (path.startsWith('/room/')) { html = viewRoom(decodeURIComponent(path.slice('/room/'.length))); navKey = 'rooms'; }
+  else if (path === '/duel') { html = viewDuel(); navKey = 'rooms'; }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; html = viewValuation(tab); after = () => bindValuation(tab); navKey = 'valuation'; }
   else if (path === '/portfolio') { html = renderPortfolioView(); after = bindPortfolio; navKey = 'portfolio'; }
@@ -1340,6 +1363,8 @@ function buildPaletteIndex() {
   items.push({ kind: '工具', label: 'DCF 估值计算器', sub: '估值', action: () => { closeModals(); location.hash = '#/valuation'; } });
   items.push({ kind: '工具', label: '债券计算器', sub: '固定收益', action: () => { closeModals(); location.hash = '#/valuation?tab=bond'; } });
   items.push({ kind: '工具', label: '组合风险实验室', sub: 'Portfolio', action: () => { closeModals(); location.hash = '#/portfolio'; } });
+  items.push({ kind: '工具', label: '奇异图室', sub: '16 个主题图室', action: () => { closeModals(); location.hash = '#/rooms'; } });
+  items.push({ kind: '工具', label: '国家对决卡', sub: '国家平行对照', action: () => { closeModals(); location.hash = '#/duel'; } });
   items.push({ kind: '页面', label: '数据与来源', sub: 'Provenance', action: () => { closeModals(); location.hash = '#/sources'; } });
   return items;
 }
@@ -1398,9 +1423,10 @@ function initGlobalEvents() {
 
 async function boot() {
   try {
-    const macro = await fetch('data/macro.json?v=20261229j').then((r) => { if (!r.ok) throw new Error(`macro ${r.status}`); return r.json(); });
+    const macro = await fetch('data/macro.json?v=20261230a').then((r) => { if (!r.ok) throw new Error(`macro ${r.status}`); return r.json(); });
     state.macro = macro;
-    state.curiosities = await fetch('data/curiosities.json?v=20261229j').then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
+    state.curiosities = await fetch('data/curiosities.json?v=20261230a').then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
+    state.rooms = await fetch('data/rooms.json?v=20261230a').then((r) => r.ok ? r.json() : { rooms: [] }).catch(() => ({ rooms: [] }));
     const pill = $('#snapshotPill');
     if (pill) { pill.textContent = `快照 ${macro.snapshotId} · ${macro.indicators.length} 项指标`; }
     initTheme();

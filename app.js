@@ -28,6 +28,81 @@ const state = {
   worldGroup: 'all', worldTheme: 'all', worldFreq: 'all', worldQuery: '', worldLimit: 48,
   compareIds: ['price-eggs', 'price-coffee', 'price-gasoline', 'wage-ahe', 'us-cpi-yoy', 'us-unemployment'], compareCat: 'all', compareQuery: ''
 };
+state.byId = new Map();
+state.shardFiles = [];
+state.loadedShards = new Map();
+state.shardPromises = new Map();
+const DATA_VER = '20261230b';
+
+function hydrateCatalog(cat) {
+  const indicators = cat.rows.map((r) => {
+    const vals = Array.isArray(r[13]) ? r[13].map(Number).filter((v) => !Number.isNaN(v)) : [];
+    const points = vals.map((v, i) => [String(i), v]);
+    const min = vals.length ? Math.min(...vals) : null;
+    const max = vals.length ? Math.max(...vals) : null;
+    const changeAbs = r[10];
+    return {
+      id: r[0], titleZh: r[1], titleEn: '', group: r[2], sourceId: r[3], sourceZh: r[4], sourceUrl: r[5],
+      frequency: r[6], unitZh: r[7], unitEn: '',
+      series: [{ key: 'spark', nameZh: '', points }],
+      _stub: true, _shard: r[12],
+      _stats: { latest: r[8] ? [r[8], r[9]] : null, prev: null, base: null, hasYear: changeAbs != null, changeAbs, changePct: r[11], min, max, points }
+    };
+  });
+  state.macro = { snapshotId: cat.snapshotId, retrievedAt: cat.retrievedAt || '', indicators };
+  state.shardFiles = cat.files || [];
+  state.byId = new Map(indicators.map((x, i) => [x.id, i]));
+  state.loadedShards = new Map();
+  state.shardPromises = new Map();
+}
+
+async function ensureShard(idx) {
+  if (state.loadedShards.has(idx)) return;
+  if (state.shardPromises.has(idx)) return state.shardPromises.get(idx);
+  const file = state.shardFiles[idx];
+  if (!file) throw new Error(`missing shard ${idx}`);
+  const p = fetch(`data/${file}?v=${DATA_VER}`).then((r) => { if (!r.ok) throw new Error(`shard ${r.status}`); return r.json(); }).then((j) => {
+    for (const full of j.indicators || []) {
+      const i = state.byId.get(full.id);
+      if (i !== undefined) { full.titleEn = full.titleEn || ''; state.macro.indicators[i] = full; }
+    }
+    state.loadedShards.set(idx, true);
+  }).catch((e) => { state.shardPromises.delete(idx); throw e; });
+  state.shardPromises.set(idx, p);
+  return p;
+}
+
+async function ensureIndicator(id) {
+  const i = state.byId.get(id);
+  const ind = i !== undefined ? state.macro.indicators[i] : null;
+  if (!ind) return null;
+  if (!ind._stub) return ind;
+  await ensureShard(ind._shard);
+  return state.macro.indicators[state.byId.get(id)] || ind;
+}
+
+async function ensureIdsLoaded(ids) {
+  const set = new Set();
+  for (const id of ids) {
+    const ind = state.macro.indicators[state.byId.get(id)];
+    if (ind?._stub) set.add(ind._shard);
+  }
+  await Promise.all([...set].map((idx) => ensureShard(idx)));
+}
+
+async function ensureAllShards() {
+  await Promise.all(state.shardFiles.map((_, idx) => ensureShard(idx)));
+}
+
+async function ensureRooms() {
+  if (state.rooms) return;
+  state.rooms = await fetch(`data/rooms.json?v=${DATA_VER}`).then((r) => r.ok ? r.json() : { rooms: [] }).catch(() => ({ rooms: [] }));
+}
+
+async function ensureCuriosities() {
+  if (state.curiosities) return;
+  state.curiosities = await fetch(`data/curiosities.json?v=${DATA_VER}`).then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
+}
 
 function loadWatch() {
   try { const w = JSON.parse(localStorage.getItem('tw-watch')) || {}; return { indicators: Array.isArray(w.indicators) ? w.indicators : [] }; }
@@ -74,6 +149,7 @@ const trendClass = (v) => v > 0 ? 'up' : v < 0 ? 'down' : '';
 
 /* ---------- indicator stats ---------- */
 function seriesStats(ind) {
+  if (ind?._stub && ind._stats) return { ...ind._stats, points: ind._stats.points || ind.series?.[0]?.points || [] };
   const s = ind.series?.[0];
   const all = (s?.points || []).filter((p) => p && p[1] != null && !Number.isNaN(Number(p[1])));
   if (!all.length) return { latest: null, prev: null, hasYear: false, min: null, max: null, points: [] };
@@ -329,8 +405,8 @@ function rangeButtonsHTML(ind) {
   if (ind.frequency === 'annual') return '<button data-range="10Y">10Y</button><button data-range="30Y">30Y</button><button data-range="ALL" class="active">全部年份</button>';
   return '<button data-range="1Y">1Y</button><button data-range="3Y" class="active">3Y</button><button data-range="5Y">5Y</button><button data-range="ALL">ALL</button>';
 }
-function openIndicator(id) {
-  const ind = state.macro.indicators.find((x) => x.id === id);
+async function openIndicator(id) {
+  const ind = await ensureIndicator(id);
   if (!ind) return;
   const modal = $('#indicatorModal');
   const body = $('#indicatorModalBody');
@@ -566,12 +642,17 @@ function worldFiltered(){
   return true;
  });
 }
-function renderWorldGrid(){
- const grid=$('#worldGrid'); if(!grid)return; const list=worldFiltered(); const shown=list.slice(0,state.worldLimit);
- grid.innerHTML=shown.map(ind=>'<div class="card" style="margin-bottom:0;cursor:pointer" data-open-ind="'+esc(ind.id)+'"><div class="card-title"><span>'+esc(ind.titleZh)+'</span><span class="tag muted">'+esc(groupLabel(ind.group))+' · '+esc(ind.frequency||'annual')+'</span></div>'+indicatorMultiSVG(ind,180)+'<div class="muted" style="font-size:11px;margin-top:6px">'+esc(ind.unitZh||'')+' · '+(ind.series?.length||0)+' 条序列 · 点击看图与来源</div></div>').join('');
+let worldRenderSeq = 0;
+async function renderWorldGrid(){
+ const grid=$('#worldGrid'); if(!grid)return; const seq=++worldRenderSeq; const list=worldFiltered(); const shown=list.slice(0,state.worldLimit);
+ grid.innerHTML='<div class="muted" style="padding:20px">正在加载图卡…</div>';
+ try { await ensureIdsLoaded(shown.map(x=>x.id)); } catch(e) { if(seq===worldRenderSeq) grid.innerHTML='<div class="notice">图卡加载失败：'+esc(e.message)+'</div>'; return; }
+ if(seq!==worldRenderSeq||!document.body.contains(grid))return;
+ const shownNow=worldFiltered().slice(0,state.worldLimit);
+ grid.innerHTML=shownNow.map(ind=>'<div class="card" style="margin-bottom:0;cursor:pointer" data-open-ind="'+esc(ind.id)+'"><div class="card-title"><span>'+esc(ind.titleZh)+'</span><span class="tag muted">'+esc(groupLabel(ind.group))+' · '+esc(ind.frequency||'annual')+'</span></div>'+indicatorMultiSVG(ind,180)+'<div class="muted" style="font-size:11px;margin-top:6px">'+esc(ind.unitZh||'')+' · '+(ind.series?.length||0)+' 条序列 · 点击看图与来源</div></div>').join('');
  bindGlobalOpeners(grid);
- const c=$('#worldCount'); if(c)c.textContent='已显示 '+shown.length+' / 筛选 '+list.length+' / 共 '+state.macro.indicators.length+' 项';
- const more=$('#worldMore'); if(more){ more.style.display=list.length>state.worldLimit?'inline-flex':'none'; more.textContent='显示更多（已显示 '+shown.length+' / '+list.length+'）'; }
+ const c=$('#worldCount'); if(c)c.textContent='已显示 '+shownNow.length+' / 筛选 '+worldFiltered().length+' / 共 '+state.macro.indicators.length+' 项';
+ const more=$('#worldMore'); if(more){ more.style.display=list.length>state.worldLimit?'inline-flex':'none'; more.textContent='显示更多（已显示 '+shownNow.length+' / '+worldFiltered().length+'）'; }
 }
 function bindWorld(){
  renderWorldGrid();
@@ -614,7 +695,7 @@ function bindPairing(){
   const box=$('#compareOptions'); if(!box)return; const st=box.scrollTop; const items=filteredTopics();
   box.innerHTML=items.map(ind=>{ const on=state.compareIds.includes(ind.id); return '<button class="topic-option '+(on?'on':'')+'" type="button" data-topic-id="'+esc(ind.id)+'"><span class="topic-opt-main"><span class="topic-opt-title">'+esc(ind.titleZh)+'</span><span class="topic-opt-meta">'+esc(groupLabel(ind.group))+' · '+esc(ind.frequency||'annual')+' · '+esc(ind.unitZh||'')+'</span></span><span class="topic-opt-check">'+(on?'✓':'+')+'</span></button>'; }).join('')||'<div class="muted" style="padding:20px">没有匹配主题，换个关键词或分类。</div>';
   box.scrollTop=st;
-  $$('[data-topic-id]',box).forEach(b=>b.addEventListener('click',()=>{ const id=b.dataset.topicId; if(state.compareIds.includes(id)){ state.compareIds=state.compareIds.filter(x=>x!==id); } else { if(state.compareIds.length>=10){ toast('最多同时对比 10 个主题'); return; } state.compareIds.push(id); } renderOptions(); renderSelected(); drawOut(); }));
+  $$('[data-topic-id]',box).forEach(b=>b.addEventListener('click',async()=>{ const id=b.dataset.topicId; if(state.compareIds.includes(id)){ state.compareIds=state.compareIds.filter(x=>x!==id); } else { if(state.compareIds.length>=10){ toast('最多同时对比 10 个主题'); return; } state.compareIds.push(id); await ensureIndicator(id).catch(()=>{}); } renderOptions(); renderSelected(); drawOut(); }));
   const c=$('#compareCount'); if(c)c.textContent=items.length+' 个可选主题';
  };
  const renderSelected=()=>{
@@ -630,7 +711,7 @@ function bindPairing(){
   out.innerHTML='<div class="card"><div class="card-title"><span>'+esc(ids.length)+' 个主题 · 归一化走势（首年=100）</span><span class="tag muted">'+esc(years.length?years[0]+'–'+years.at(-1):'无共同年份')+' · '+years.length+' 年</span></div>'+multiTopicChartSVG(ids,380)+'<div class="muted" style="font-size:11px;margin-top:6px">所有序列按共同年度对齐并指数化首年=100；仅作探索性比较，相关性不等于因果，不构成投资建议。</div></div>';
  };
  const markPreset=()=>{ $$('#comparePresets [data-cpreset]').forEach(x=>{ const preset=COMPARE_PRESETS.find(p=>p[0]===x.dataset.cpreset); const same=preset&&preset[2].length===state.compareIds.length&&preset[2].every(id=>state.compareIds.includes(id)); x.classList.toggle('active',!!same); }); };
- $$('#comparePresets [data-cpreset]').forEach(b=>b.addEventListener('click',()=>{ const preset=COMPARE_PRESETS.find(x=>x[0]===b.dataset.cpreset); if(!preset)return; state.compareIds=preset[2].slice(0,10).filter(id=>state.macro.indicators.some(x=>x.id===id)); markPreset(); renderOptions(); renderSelected(); drawOut(); }));
+ $$('#comparePresets [data-cpreset]').forEach(b=>b.addEventListener('click',async()=>{ const preset=COMPARE_PRESETS.find(x=>x[0]===b.dataset.cpreset); if(!preset)return; state.compareIds=preset[2].slice(0,10).filter(id=>state.macro.indicators.some(x=>x.id===id)); await ensureIdsLoaded(state.compareIds).catch(()=>{}); markPreset(); renderOptions(); renderSelected(); drawOut(); }));
  $('#compareSearch')?.addEventListener('input',()=>{ state.compareQuery=$('#compareSearch').value; renderOptions(); });
  $('#compareClear')?.addEventListener('click',()=>{ state.compareIds=[]; markPreset(); renderOptions(); renderSelected(); drawOut(); });
  renderCatTabs(); renderOptions(); renderSelected(); markPreset(); drawOut();
@@ -1178,11 +1259,12 @@ function rerenderExplore() {
   bindExplore();
   renderWatch();
 }
-function setExploreDataset(id) {
+async function setExploreDataset(id) {
   state.explore.datasetId = id;
   state.explore.range = 'ALL';
   state.explore.selectedSeries = null;
   syncExploreUrl();
+  await ensureIndicator(id).catch(() => {});
   rerenderExplore();
 }
 function bindExplore() {
@@ -1220,7 +1302,7 @@ function bindExplore() {
     $$('#explorePalettes .chip').forEach((x) => x.classList.toggle('active', x === b));
     syncExploreUrl(); renderExploreChart();
   }));
-  $$('#explorePresets [data-epreset]').forEach((b) => b.addEventListener('click', () => {
+  $$('#explorePresets [data-epreset]').forEach((b) => b.addEventListener('click', async () => {
     const preset = EXPLORE_PRESETS.find((item) => item.key === b.dataset.epreset);
     if (!preset) return;
     state.explore.datasetId = preset.datasetId;
@@ -1228,7 +1310,9 @@ function bindExplore() {
     state.explore.palette = preset.palette;
     state.explore.chartType = preset.chartType;
     state.explore.selectedSeries = null;
-    syncExploreUrl(); rerenderExplore();
+    syncExploreUrl();
+    await ensureIndicator(preset.datasetId).catch(() => {});
+    rerenderExplore();
   }));
   const shareBtn = $('#exploreShare');
   if (shareBtn) shareBtn.addEventListener('click', async () => {
@@ -1287,25 +1371,39 @@ function parseRoute() {
   const params = new URLSearchParams(queryPart);
   return { path: pathPart || '/overview', params };
 }
-function renderRoute() {
+let routeSeq = 0;
+async function renderRoute() {
   if (!state.macro) return;
   const { path, params } = parseRoute();
+  const seq = ++routeSeq;
   const view = $('#view');
-  let html = '', after = null;
-  let navKey = path.split('/')[1] || 'overview';
-  if (path === '/overview') { html = viewOverview(); after = bindOverview; }
-  else if (path === '/explore') {
+  if (path === '/explore') {
     const ds = params.get('dataset');
     if (ds) { state.explore.datasetId = ds; state.explore.selectedSeries = null; }
     const rg = params.get('range'); if (rg) state.explore.range = rg;
     const pl = params.get('palette'); if (pl) state.explore.palette = pl;
     const tp = params.get('type'); if (tp) state.explore.chartType = tp;
     if (params.has('series')) state.explore.selectedSeries = params.get('series').split(',').filter(Boolean);
-    html = viewExplore(); after = bindExplore; navKey = 'explore';
   }
+  try {
+    if (path === '/overview') await ensureIndicator('us-10y');
+    else if (path === '/explore') await ensureIndicator(state.explore.datasetId || 'life-expectancy');
+    else if (path === '/pairing') await ensureIdsLoaded(state.compareIds);
+    else if (path === '/curiosities') { await Promise.all([ensureAllShards(), ensureCuriosities()]); }
+    else if (path === '/rooms' || path.startsWith('/room/') || path === '/duel') await ensureRooms();
+    else if (path === '/valuation') await ensureIndicator('fed-funds');
+    else if (path === '/portfolio') await ensureIdsLoaded(['nasdaq-composite', 'crude-oil', 'usdcny', 'usdjpy', 'fed-funds']);
+  } catch (e) {
+    if (seq === routeSeq) { console.error(e); view.innerHTML = `<div class="notice" style="margin-top:40px">数据加载失败：${esc(e.message)}。</div>`; }
+    return;
+  }
+  if (seq !== routeSeq) return;
+  let html = '', after = null;
+  let navKey = path.split('/')[1] || 'overview';
+  if (path === '/overview') { html = viewOverview(); after = bindOverview; }
+  else if (path === '/explore') { html = viewExplore(); after = bindExplore; navKey = 'explore'; }
   else if (path === '/world') { html = viewWorld(); after = bindWorld; navKey = 'world'; }
   else if (path === '/pairing') { html = viewPairing(); after = bindPairing; navKey = 'pairing'; }
-  
   else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; }
   else if (path === '/rooms') { html = viewRooms(); navKey = 'rooms'; }
   else if (path.startsWith('/room/')) { html = viewRoom(decodeURIComponent(path.slice('/room/'.length))); navKey = 'rooms'; }
@@ -1423,16 +1521,15 @@ function initGlobalEvents() {
 
 async function boot() {
   try {
-    const macro = await fetch('data/macro.json?v=20261230a').then((r) => { if (!r.ok) throw new Error(`macro ${r.status}`); return r.json(); });
-    state.macro = macro;
-    state.curiosities = await fetch('data/curiosities.json?v=20261230a').then((r) => r.ok ? r.json() : { curiosities: [] }).catch(() => ({ curiosities: [] }));
-    state.rooms = await fetch('data/rooms.json?v=20261230a').then((r) => r.ok ? r.json() : { rooms: [] }).catch(() => ({ rooms: [] }));
+    const cat = await fetch(`data/catalog.json?v=${DATA_VER}`).then((r) => { if (!r.ok) throw new Error(`catalog ${r.status}`); return r.json(); });
+    hydrateCatalog(cat);
     const pill = $('#snapshotPill');
-    if (pill) { pill.textContent = `快照 ${macro.snapshotId} · ${macro.indicators.length} 项指标`; }
+    if (pill) { pill.textContent = `快照 ${cat.snapshotId} · ${cat.count} 项指标`; }
     initTheme();
     initGlobalEvents();
     initPalette();
-    renderRoute();
+    await renderRoute();
+    try { window.__terminalReadyMs = Math.round(performance.now()); } catch {}
   } catch (e) {
     console.error(e);
     $('#view').innerHTML = `<div class="notice" style="margin-top:40px">数据加载失败：${esc(e.message)}。请通过本地 HTTP 服务或线上站点打开本页。</div>`;

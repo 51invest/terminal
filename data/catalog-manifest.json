@@ -1,114 +1,83 @@
 {
+  "schema": "terminal-catalog/v2",
   "count": 1512,
-  "shards": [
+  "files": [
     {
-      "group": "market",
-      "part": 1,
       "file": "series/market-01.json",
       "count": 8,
       "bytes": 177039
     },
     {
-      "group": "real",
-      "part": 1,
       "file": "series/real-01.json",
       "count": 39,
       "bytes": 399899
     },
     {
-      "group": "global",
-      "part": 1,
       "file": "series/global-01.json",
       "count": 12,
       "bytes": 568258
     },
     {
-      "group": "global",
-      "part": 2,
       "file": "series/global-02.json",
       "count": 39,
       "bytes": 622948
     },
     {
-      "group": "society",
-      "part": 1,
       "file": "series/society-01.json",
       "count": 155,
       "bytes": 711114
     },
     {
-      "group": "society",
-      "part": 2,
       "file": "series/society-02.json",
       "count": 186,
       "bytes": 725368
     },
     {
-      "group": "society",
-      "part": 3,
       "file": "series/society-03.json",
       "count": 148,
       "bytes": 694691
     },
     {
-      "group": "society",
-      "part": 4,
       "file": "series/society-04.json",
       "count": 51,
       "bytes": 173244
     },
     {
-      "group": "environment",
-      "part": 1,
       "file": "series/environment-01.json",
       "count": 115,
       "bytes": 603695
     },
     {
-      "group": "daily",
-      "part": 1,
       "file": "series/daily-01.json",
       "count": 58,
       "bytes": 306319
     },
     {
-      "group": "economy",
-      "part": 1,
       "file": "series/economy-01.json",
       "count": 129,
       "bytes": 707682
     },
     {
-      "group": "economy",
-      "part": 2,
       "file": "series/economy-02.json",
       "count": 129,
       "bytes": 698589
     },
     {
-      "group": "economy",
-      "part": 3,
       "file": "series/economy-03.json",
       "count": 141,
       "bytes": 706809
     },
     {
-      "group": "economy",
-      "part": 4,
       "file": "series/economy-04.json",
       "count": 145,
       "bytes": 706162
     },
     {
-      "group": "economy",
-      "part": 5,
       "file": "series/economy-05.json",
       "count": 135,
       "bytes": 675596
     },
     {
-      "group": "economy",
-      "part": 6,
       "file": "series/economy-06.json",
       "count": 22,
       "bytes": 277023

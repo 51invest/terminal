@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
+import assert from 'node:assert/strict';
 
 const out = path.join(process.cwd(), 'shots');
 fs.mkdirSync(out, { recursive: true });
@@ -10,10 +11,29 @@ const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 const base = 'http://127.0.0.1:4173/';
+const dataReqs = [];
+page.on('request', (r) => { const u = r.url(); if (u.includes('/data/')) dataReqs.push(u.replace(/^.*\/data\//, '').split('?')[0]); });
+
+// catalog + lazy shards contract (no full macro.json on first load)
+const catalog = await fetch(base + 'data/catalog.json').then((r) => { assert.equal(r.status, 200); return r.json(); });
+assert.equal(catalog.count, 1512, 'catalog count');
+assert.equal(catalog.files.length, 16, 'catalog shard count');
+const manifest = await fetch(base + 'data/catalog-manifest.json').then((r) => r.json());
+assert.equal(manifest.count, 1512, 'manifest count');
+assert.ok(manifest.files.every((f) => f.bytes <= 800 * 1024), 'all shards <= 800KB');
+assert.ok(fs.statSync(path.join(process.cwd(), 'data', 'catalog.json')).size <= 600 * 1024, 'catalog <= 600KB');
+console.log('catalog', catalog.count, 'shards', catalog.files.length, 'maxShardKB', Math.max(...manifest.files.map((f) => Math.round(f.bytes / 1024))));
+const macroFetch = [];
+page.on('request', (r) => { if (r.url().includes('macro.json')) macroFetch.push(r.url()); });
 
 await page.goto(base + '#/overview', { waitUntil: 'networkidle' });
 await page.waitForSelector('.ticker-strip .ticker');
-console.log('overview tickers', await page.locator('.ticker-strip .ticker').count(), 'ind cards', await page.locator('.ind-card').count());
+const readyMs = await page.evaluate(() => window.__terminalReadyMs);
+console.log('overview tickers', await page.locator('.ticker-strip .ticker').count(), 'ind cards', await page.locator('.ind-card').count(), 'readyMs', readyMs, 'firstData', [...new Set(dataReqs)]);
+assert.ok(readyMs < 1500, `first screen interactive ${readyMs}ms < 1500ms`);
+assert.equal(macroFetch.length, 0, 'no full macro.json downloaded on first load');
+assert.ok(dataReqs.includes('catalog.json'), 'catalog.json requested');
+assert.ok(dataReqs.some((x) => x.startsWith('series/')), 'series shard requested on demand');
 await page.screenshot({ path: path.join(out, '01-overview-dark.png'), fullPage: true });
 
 await page.locator('.ticker-strip .ticker').first().click();
@@ -29,9 +49,22 @@ await page.locator('#macroChips .chip').nth(2).click();
 console.log('macro real cards', await page.locator('#macroGrid .ind-card').count());
 await page.screenshot({ path: path.join(out, '03-macro.png'), fullPage: true });
 
+await page.goto(base + '#/world', { waitUntil: 'networkidle' });
+await page.waitForSelector('#worldGrid .card');
+const worldCards = await page.locator('#worldGrid .card').count();
+console.log('world cards', worldCards);
+assert.ok(worldCards >= 48, 'world cards loaded');
+await page.screenshot({ path: path.join(out, '03a-world.png'), fullPage: true });
+
+await page.goto(base + '#/pairing', { waitUntil: 'networkidle' });
+await page.waitForSelector('#compareOut svg');
+console.log('pairing svg', await page.locator('#compareOut svg').count());
+await page.screenshot({ path: path.join(out, '03aa-pairing.png'), fullPage: true });
+
 await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
 await page.waitForSelector('#exploreChart svg');
 console.log('explore title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count(), 'options', await page.locator('#exploreDataset option').count());
+assert.equal(await page.locator('#exploreDataset option').count(), 1512, 'explore options');
 await page.locator('[data-epalette="ocean"]').click();
 await page.locator('#exploreDataset').selectOption('co2-per-capita');
 await page.waitForSelector('#exploreChart svg');
@@ -73,8 +106,30 @@ await page.screenshot({ path: path.join(out, '08-portfolio.png'), fullPage: true
 
 await page.goto(base + '#/sources', { waitUntil: 'networkidle' });
 await page.waitForSelector('table.data tbody tr');
-console.log('source rows', await page.locator('table.data tbody tr').count());
+const sourceRows = await page.locator('table.data tbody tr').count();
+console.log('source rows', sourceRows);
+assert.equal(sourceRows, 1512, 'source rows');
 await page.screenshot({ path: path.join(out, '09-sources.png'), fullPage: true });
+
+// visual rooms: 16 rooms, detail SVG and duel SVG
+await page.goto(base + '#/rooms', { waitUntil: 'networkidle' });
+await page.waitForSelector('.room-card');
+const roomCount = await page.locator('.room-card').count();
+console.log('rooms', roomCount);
+assert.equal(roomCount, 16, 'rooms count');
+await page.screenshot({ path: path.join(out, '12-rooms.png'), fullPage: true });
+await page.goto(base + '#/room/100-person-earth', { waitUntil: 'networkidle' });
+await page.waitForSelector('.room-chart svg');
+const roomSvgs = await page.locator('.room-chart svg').count();
+console.log('room detail svgs', roomSvgs);
+assert.ok(roomSvgs >= 6, 'room detail svg');
+await page.screenshot({ path: path.join(out, '13-room-100-person-earth.png'), fullPage: true });
+await page.goto(base + '#/duel', { waitUntil: 'networkidle' });
+await page.waitForSelector('.room-chart svg');
+const duelSvgs = await page.locator('.room-chart svg').count();
+console.log('duel svgs', duelSvgs);
+assert.ok(duelSvgs >= 3, 'duel svg');
+assert.equal(macroFetch.length, 0, 'no full macro.json downloaded anywhere in smoke');
 
 // light theme overview
 await page.goto(base + '#/overview', { waitUntil: 'networkidle' });
@@ -90,3 +145,4 @@ await m.screenshot({ path: path.join(out, '11-overview-mobile.png'), fullPage: t
 
 console.log('ERRORS:', errors.length ? errors : 'none');
 await browser.close();
+assert.equal(errors.length, 0, 'console/page errors');

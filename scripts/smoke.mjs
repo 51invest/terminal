@@ -16,10 +16,10 @@ page.on('request', (r) => { const u = r.url(); if (u.includes('/data/')) dataReq
 
 // catalog + lazy shards contract (no full macro.json on first load)
 const catalog = await fetch(base + 'data/catalog.json').then((r) => { assert.equal(r.status, 200); return r.json(); });
-assert.equal(catalog.count, 1554, 'catalog count');
-assert.equal(catalog.files.length, 21, 'catalog shard count');
+assert.equal(catalog.count, 1574, 'catalog count');
+assert.equal(catalog.files.length, 22, 'catalog shard count');
 const manifest = await fetch(base + 'data/catalog-manifest.json').then((r) => r.json());
-assert.equal(manifest.count, 1554, 'manifest count');
+assert.equal(manifest.count, 1574, 'manifest count');
 assert.ok(manifest.files.every((f) => f.bytes <= 800 * 1024), 'all shards <= 800KB');
 assert.ok(fs.statSync(path.join(process.cwd(), 'data', 'catalog.json')).size <= 600 * 1024, 'catalog <= 600KB');
 console.log('catalog', catalog.count, 'shards', catalog.files.length, 'maxShardKB', Math.max(...manifest.files.map((f) => Math.round(f.bytes / 1024))));
@@ -64,7 +64,7 @@ await page.screenshot({ path: path.join(out, '03aa-pairing.png'), fullPage: true
 await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
 await page.waitForSelector('#exploreChart svg');
 console.log('explore title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count(), 'options', await page.locator('#exploreDataset option').count());
-assert.equal(await page.locator('#exploreDataset option').count(), 1554, 'explore options');
+assert.equal(await page.locator('#exploreDataset option').count(), 1574, 'explore options');
 await page.locator('[data-epalette="ocean"]').click();
 await page.locator('#exploreDataset').selectOption('co2-per-capita');
 await page.waitForSelector('#exploreChart svg');
@@ -108,7 +108,7 @@ await page.goto(base + '#/sources', { waitUntil: 'networkidle' });
 await page.waitForSelector('table.data tbody tr');
 const sourceRows = await page.locator('table.data tbody tr').count();
 console.log('source rows', sourceRows);
-assert.equal(sourceRows, 1554, 'source rows');
+assert.equal(sourceRows, 1574, 'source rows');
 await page.screenshot({ path: path.join(out, '09-sources.png'), fullPage: true });
 
 // curiosity atlas: compact index + 24-card lazy chunks + research notes, no full curiosities/macro dump

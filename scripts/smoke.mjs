@@ -137,7 +137,7 @@ await page.goto(base + '#/rooms', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-card');
 const roomCount = await page.locator('.room-card').count();
 console.log('rooms', roomCount);
-assert.equal(roomCount, 16, 'rooms count');
+assert.equal(roomCount, 20, 'rooms count');
 await page.screenshot({ path: path.join(out, '12-rooms.png'), fullPage: true });
 await page.goto(base + '#/room/100-person-earth', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
@@ -167,4 +167,5 @@ await m.screenshot({ path: path.join(out, '11-overview-mobile.png'), fullPage: t
 console.log('ERRORS:', errors.length ? errors : 'none');
 await browser.close();
 assert.equal(errors.length, 0, 'console/page errors');
+
 

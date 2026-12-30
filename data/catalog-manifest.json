@@ -1,6 +1,6 @@
 {
   "schema": "terminal-catalog/v2",
-  "count": 1531,
+  "count": 1535,
   "files": [
     {
       "file": "series/market-01.json",
@@ -44,8 +44,8 @@
     },
     {
       "file": "series/society-04.json",
-      "count": 58,
-      "bytes": 300827
+      "count": 60,
+      "bytes": 336107
     },
     {
       "file": "series/environment-01.json",
@@ -91,6 +91,16 @@
       "file": "series/economy-07.json",
       "count": 2,
       "bytes": 469674
+    },
+    {
+      "file": "series/economy-08.json",
+      "count": 1,
+      "bytes": 432802
+    },
+    {
+      "file": "series/economy-09.json",
+      "count": 1,
+      "bytes": 514215
     }
   ]
 }

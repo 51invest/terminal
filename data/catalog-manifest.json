@@ -1,6 +1,6 @@
 {
   "schema": "terminal-catalog/v2",
-  "count": 1535,
+  "count": 1544,
   "files": [
     {
       "file": "series/market-01.json",
@@ -45,12 +45,12 @@
     {
       "file": "series/society-04.json",
       "count": 60,
-      "bytes": 336107
+      "bytes": 337088
     },
     {
       "file": "series/environment-01.json",
-      "count": 117,
-      "bytes": 612599
+      "count": 119,
+      "bytes": 647751
     },
     {
       "file": "series/daily-01.json",
@@ -90,7 +90,7 @@
     {
       "file": "series/economy-07.json",
       "count": 2,
-      "bytes": 469674
+      "bytes": 471693
     },
     {
       "file": "series/economy-08.json",
@@ -99,8 +99,13 @@
     },
     {
       "file": "series/economy-09.json",
-      "count": 1,
-      "bytes": 514215
+      "count": 6,
+      "bytes": 638780
+    },
+    {
+      "file": "series/economy-10.json",
+      "count": 2,
+      "bytes": 30125
     }
   ]
 }

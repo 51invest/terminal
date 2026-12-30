@@ -32,21 +32,23 @@ state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20261230c';
+const DATA_VER = '20261230d';
 
 function hydrateCatalog(cat) {
+  const sources = cat.sources || [];
   const indicators = cat.rows.map((r) => {
-    const vals = Array.isArray(r[13]) ? r[13].map(Number).filter((v) => !Number.isNaN(v)) : [];
+    const vals = Array.isArray(r[11]) ? r[11].map(Number).filter((v) => !Number.isNaN(v)) : [];
     const points = vals.map((v, i) => [String(i), v]);
     const min = vals.length ? Math.min(...vals) : null;
     const max = vals.length ? Math.max(...vals) : null;
-    const changeAbs = r[10];
+    const changeAbs = r[8];
+    const src = sources[r[3]] || ['', '', ''];
     return {
-      id: r[0], titleZh: r[1], titleEn: '', group: r[2], sourceId: r[3], sourceZh: r[4], sourceUrl: r[5],
-      frequency: r[6], unitZh: r[7], unitEn: '',
+      id: r[0], titleZh: r[1], titleEn: '', group: r[2], sourceId: src[0], sourceZh: src[1], sourceUrl: src[2],
+      frequency: r[4], unitZh: r[5], unitEn: '',
       series: [{ key: 'spark', nameZh: '', points }],
-      _stub: true, _shard: r[12],
-      _stats: { latest: r[8] ? [r[8], r[9]] : null, prev: null, base: null, hasYear: changeAbs != null, changeAbs, changePct: r[11], min, max, points }
+      _stub: true, _shard: r[10],
+      _stats: { latest: r[6] ? [r[6], r[7]] : null, prev: null, base: null, hasYear: changeAbs != null, changeAbs, changePct: r[9], min, max, points }
     };
   });
   state.macro = { snapshotId: cat.snapshotId, retrievedAt: cat.retrievedAt || '', indicators };

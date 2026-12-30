@@ -61,15 +61,23 @@ function calcStats(ind) {
   return { latestDate: latest[0], latestVal: latest[1], changeAbs, changePct, spark };
 }
 
+const sourceList = [];
+const sourceIndex = new Map();
+for (const ind of macro.indicators) {
+  const key = ind.sourceId || ind.sourceZh || 'unknown';
+  if (!sourceIndex.has(key)) {
+    sourceIndex.set(key, sourceList.length);
+    sourceList.push([ind.sourceId || '', ind.sourceZh || '', ind.sourceUrl || '']);
+  }
+}
 const rows = macro.indicators.map((ind) => {
   const st = calcStats(ind);
+  const srcKey = ind.sourceId || ind.sourceZh || 'unknown';
   return [
     ind.id,
     ind.titleZh || ind.titleEn || ind.id,
     ind.group || '',
-    ind.sourceId || '',
-    ind.sourceZh || '',
-    ind.sourceUrl || '',
+    sourceIndex.get(srcKey) ?? 0,
     ind.frequency || '',
     ind.unitZh || '',
     st.latestDate,
@@ -82,12 +90,13 @@ const rows = macro.indicators.map((ind) => {
 });
 
 const catalog = {
-  schema: 'terminal-catalog/v2',
+  schema: 'terminal-catalog/v3',
   generatedAt: new Date().toISOString(),
   snapshotId: macro.snapshotId,
   retrievedAt: macro.retrievedAt || '',
   count: rows.length,
   files,
+  sources: sourceList,
   rows
 };
 const catText = JSON.stringify(catalog);

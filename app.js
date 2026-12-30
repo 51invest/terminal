@@ -32,7 +32,7 @@ state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20261230b';
+const DATA_VER = '20261230c';
 
 function hydrateCatalog(cat) {
   const indicators = cat.rows.map((r) => {
@@ -556,14 +556,16 @@ function viewOverview() {
     </div>`;
 }
 
-function bindOverview() {
-  const ind = state.macro.indicators.find((i) => i.id === 'us-10y');
+async function bindOverview() {
+  const box = $('#focusChart');
+  if (!box) return;
+  const ind = await ensureIndicator('us-10y');
+  if (!ind || !document.body.contains(box)) return;
   const show = (range) => {
     const all = ind.series[0].points.filter((p) => p[1] != null);
     const last = new Date(`${all.at(-1)[0]}T00:00:00Z`).getTime();
     const days = range === '1Y' ? 365 : range === '3Y' ? 1095 : range === '5Y' ? 1826 : 99999;
     const pts = range === 'ALL' ? all : all.filter((p) => new Date(`${p[0]}T00:00:00Z`).getTime() >= last - days * 86400000);
-    const box = $('#focusChart');
     box.innerHTML = lineChartSVG(pts, { height: 250, yFormat: (v) => `${fmt(v, 2)}%`, zeroLine: false }) + '<div class="chart-tip"></div>';
     attachLineChartHover(box, pts, { yFormat: (v) => `${fmt(v, 2)}%` });
   };
@@ -1386,8 +1388,7 @@ async function renderRoute() {
     if (params.has('series')) state.explore.selectedSeries = params.get('series').split(',').filter(Boolean);
   }
   try {
-    if (path === '/overview') await ensureIndicator('us-10y');
-    else if (path === '/explore') await ensureIndicator(state.explore.datasetId || 'life-expectancy');
+    if (path === '/explore') await ensureIndicator(state.explore.datasetId || 'life-expectancy');
     else if (path === '/pairing') await ensureIdsLoaded(state.compareIds);
     else if (path === '/curiosities') { await Promise.all([ensureAllShards(), ensureCuriosities()]); }
     else if (path === '/rooms' || path.startsWith('/room/') || path === '/duel') await ensureRooms();

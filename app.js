@@ -1973,6 +1973,7 @@ const EN_TEXT = {
   '数据来自 51invest 数据观象台快照；仅供学习研究，不构成投资建议。': 'Data from the 51invest Economic Data Observatory snapshot; for learning and research only, not investment advice.',
   '巫妖投资 51Invest': '51Invest',
   '免费学习资料站；每篇标出来源与口径，内容为 AI-only 复核，不冒充人工签字或同行评议；仅供学习参考。': 'A free learning resource; sources and definitions are stated and content is AI-only reviewed, never human sign-off; for learning only.',
+  '仅供学习研究，不构成投资、法律、税务或会计建议；AI-only 复核，无人工签字；据此决策风险自担。': 'Learning and research only; not investment, legal, tax or accounting advice; AI-only reviewed, no human sign-off; decisions are your own.',
   '全站': 'Sites', '经济学与金融知识': 'Economics & finance knowledge', '探索': 'Explore', '内容地图': 'Contents',
   '主题': 'Topics', '术语': 'Glossary', '搜索': 'Search', '来源台账': 'Sources', '图片来源': 'Image credits',
   '信任与法务': 'Trust & legal', '关于': 'About', '方法': 'Method', '更正': 'Corrections', '隐私': 'Privacy',

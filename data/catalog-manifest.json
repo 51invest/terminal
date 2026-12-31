@@ -5,27 +5,27 @@
     {
       "file": "series/market-01.json",
       "count": 8,
-      "bytes": 178085
+      "bytes": 178610
     },
     {
       "file": "series/real-01.json",
       "count": 39,
-      "bytes": 401593
+      "bytes": 402056
     },
     {
       "file": "series/global-01.json",
       "count": 12,
-      "bytes": 569430
+      "bytes": 570784
     },
     {
       "file": "series/global-02.json",
-      "count": 39,
-      "bytes": 658242
+      "count": 38,
+      "bytes": 654734
     },
     {
       "file": "series/global-03.json",
-      "count": 1,
-      "bytes": 50298
+      "count": 2,
+      "bytes": 59023
     },
     {
       "file": "series/society-01.json",
@@ -55,7 +55,7 @@
     {
       "file": "series/daily-01.json",
       "count": 62,
-      "bytes": 351092
+      "bytes": 354743
     },
     {
       "file": "series/economy-01.json",
@@ -65,7 +65,7 @@
     {
       "file": "series/economy-02.json",
       "count": 121,
-      "bytes": 695944
+      "bytes": 695963
     },
     {
       "file": "series/economy-03.json",
@@ -85,7 +85,7 @@
     {
       "file": "series/economy-06.json",
       "count": 39,
-      "bytes": 426538
+      "bytes": 426531
     },
     {
       "file": "series/economy-07.json",

@@ -1954,11 +1954,145 @@ async function boot() {
     initGlobalEvents();
     initPalette();
     await renderRoute();
+    initLang();
     try { window.__terminalReadyMs = Math.round(performance.now()); } catch {}
   } catch (e) {
     console.error(e);
     $('#view').innerHTML = `<div class="notice" style="margin-top:40px">数据加载失败：${esc(e.message)}。请通过本地 HTTP 服务或线上站点打开本页。</div>`;
   }
 }
-boot();
+/* ---------- R94D: English interface (zh default, EN toggle persisted locally) ---------- */
+const EN_TEXT = {
+  '总览': 'Overview', '数据画板': 'Explore', '世界切片': 'World Atlas', '多主题对比': 'Multi-Topic Comparison',
+  '奇异图室': 'Visual Rooms', '奇趣图集': 'Curiosity Atlas', '宏观指标': 'Macro Dashboard', '估值工具': 'Valuation Lab',
+  '组合实验室': 'Portfolio Lab', '数据来源': 'Data & Sources', '关于实验版': 'About this lab',
+  '观察清单': 'Watchlist', '本地': 'local', '独立实验站，不接入 51invest 主站，不构成投资建议。': 'Independent lab, separate from the 51invest main site. Not investment advice.',
+  '搜索指标、工具…': 'Search indicators, tools…', '命令': 'Commands', '实验版 · 公开测试': 'Lab · Public Beta',
+  '数据加载中…': 'Loading data…', '正在加载终端数据…': 'Loading terminal data…',
+  '主站导航': 'Main navigation', '关闭': 'Close', '搜索指标或工具': 'Search indicators or tools',
+  '51invest Terminal · 研究终端（公开测试版）': '51invest Terminal · Research Terminal (Public Beta)',
+  '键盘快捷键与命令栏': 'Keyboard shortcuts & command bar',
+  '切换明暗主题': 'Toggle light/dark theme', '切换语言': 'Switch language',
+  '研究终端': 'Research Terminal', '执行命令': 'Run command', '快捷命令': 'Quick commands', '终端状态': 'Terminal status',
+  '世界切片': 'World Atlas', '多主题对比': 'Multi-Topic Comparison', '数字换日常': 'Everyday Ruler',
+  '奇异图室': 'Visual Rooms', '国家对决卡': 'Country Duel', '奇趣图集': 'Curiosity Atlas', '宏观指标': 'Macro Dashboard',
+  '数据画板': 'Explore Data Studio', '数据与来源': 'Data & Provenance', '关于实验版': 'About this lab',
+  '组合实验室': 'Portfolio Lab', '资产权重': 'Asset weights', '等权重置': 'Reset to equal weights',
+  '复制分享链接': 'Copy share link', '导出 CSV': 'Export CSV', '已导出 CSV': 'CSV exported', '已复制当前视图链接': 'View link copied',
+  '快照日期': 'Snapshot date', '快照 ID': 'Snapshot ID', '来源': 'Source', '来源 ID': 'Source ID', '频率': 'Frequency',
+  '单位': 'Unit', '方法': 'Method', '口径': 'Definition', '局限': 'Limitations', '最值': 'Extremes', '范围': 'Range',
+  '图表类型': 'Chart type', '配色': 'Palette', '区间': 'Range', '系列': 'Series', '数据集': 'Dataset', '全部': 'All',
+  '筛选指标名称或来源…': 'Filter by indicator name or source…', '搜索来源、指标名称或代码…': 'Search sources, indicators or codes…',
+  '没有匹配项': 'No matches', '返回奇异图室': 'Back to Visual Rooms', '未找到图室': 'Room not found',
+  '数据加载失败': 'Failed to load data', '快照': 'Snapshot', '项指标': 'indicators',
+  '宏观与生活数据快照': 'Macro & everyday data snapshot', '世界图鉴画板': 'World Atlas canvas',
+  '另类数据洞察': 'Alternative-data insights', '教学测算工具': 'Educational calculators',
+  '仅供研究与学习，不构成投资建议': 'For research and learning only. Not investment advice.',
+  '51invest Terminal Lab · 实验原型': '51invest Terminal Lab · Prototype',
+  '数据：51invest 数据观象台快照（宏观 + 世界银行主题与生活数据）': 'Data: 51invest Economic Data Observatory snapshot (macro + World Bank themes & everyday data)',
+  '独立实验站，不接入 51invest 主站，不构成投资建议。': 'Independent lab, separate from the 51invest main site. Not investment advice.',
+  '把宏观周期、世界切片与另类数据放进一个命令行研究台。数据来自 51invest 经济数据观象台快照；不含实时行情，不构成投资建议。': 'A command-line research desk for macro cycles, world slices and alternative data. Data comes from the 51invest Economic Data Observatory snapshot; no live quotes, not investment advice.',
+  '选数据集、系列、区间、图型和配色，马上生成一张可读的图；还可以复制分享链接或导出 CSV。所有计算都在浏览器本地完成，数据来自观象台合并快照；不构成投资建议。': 'Pick a dataset, series, range, chart type and palette to generate a readable chart; copy a share link or export CSV. All computation runs locally in the browser using the Observatory merged snapshot; not investment advice.',
+  '债券定价、到期收益率、久期与凸性；纯浏览器计算，输入不离开本机。': 'Bond pricing, yield-to-maturity, duration and convexity; calculated in the browser, inputs never leave this device.',
+  '输入自定义的营收、利润率、税率、折现率与股数假设，查看五年现金流估值与敏感性表。纯浏览器计算，所有结果仅供学习，不构成投资建议。': 'Enter your revenue, margin, tax, discount-rate and share-count assumptions to see a five-year cash-flow valuation and sensitivity table. Runs locally; for learning only, not investment advice.',
+  '输入一个数字，自动生成一张生活尺度图卡；换算系数是公开近似值，仅用于感知数量级。': 'Enter a number to generate an everyday-scale picture card; conversion factors are public approximations for order-of-magnitude intuition.',
+  '每个数字都能追溯来源、日期和口径。实验版只使用 51invest 数据观象台合并快照：': 'Every number traces back to its source, date and definition. The lab uses only the 51invest Observatory merged snapshot: '
+};
+const EN_RULES = [
+  [/^快照 (\d{4}-\d{2}-\d{2}) · ([\d,]+) 项指标$/, 'Snapshot $1 · $2 indicators'],
+  [/^快照 (\d{4}-\d{2}-\d{2})$/, 'Snapshot $1'],
+  [/^(\d[\d,]*) 项真实指标按 .*$/, '$1 real indicators organized by theme, domain and source; every item is an interactive multi-line view.'],
+  [/^(\d[\d,]*) 个主题房间：先看图，再读方法与边界；与图表站同源，全部由真实公开指标预计算生成。$/, '$1 themed rooms: see the chart first, then method and limits; same source as the Charts site, precomputed from real public indicators.'],
+  [/^(\d[\d,]*) 组真实主题两两成图，并附研究笔记：.*$/, '$1 real paired-topic charts with research notes: 24 cards load first, the rest on demand; correlation is not causation, not investment advice.'],
+  [/^(\d[\d,]*) 项来自 51invest 数据观象台快照的指标：.*$/, '$1 indicators from the 51invest Data Observatory snapshot: rates, inflation, FX and market risk, plus World Bank WDI population, life expectancy, environment, energy and everyday-life themes. Click any indicator for history, method and limits.'],
+  [/^按分类或搜索直接点击主题即可加入，最多 10 项同时叠加在一张归一化走势图里；也可以先用“主题组合”一键带入 6 条线。$/, 'Click topics by category or search to add up to 10 series to one normalized chart; or load a 6-line preset.'],
+  [/^用 51invest 宏观快照中的日频价格序列，调整一个 4 资产教学组合的权重，观察历史年化收益、波动率、最大回撤、夏普比率与相关性。价格指数与汇率并非直接可投资标的，历史结果不代表未来。$/, 'Adjust weights of a 4-asset educational portfolio using daily price series from the 51invest macro snapshot to inspect historical annualized return, volatility, max drawdown, Sharpe ratio and correlation. Price indices and FX are not directly investable; past results do not predict future returns.'],
+  [/^数据加载失败：/, 'Failed to load data: '],
+  [/^已复制当前视图链接$/, 'View link copied']
+];
+const EN_ATTR = {
+  '搜索指标、工具…': 'Search indicators, tools…', '搜索指标 / 工具…': 'Search indicators / tools…',
+  '切换明暗主题': 'Toggle light/dark theme', '切换语言': 'Switch language', '关闭': 'Close',
+  '搜索指标或工具': 'Search indicators or tools', '主导航': 'Main navigation',
+  '终端命令输入，例如 /dataset us-10y': 'Terminal command input, e.g. /dataset us-10y',
+  '执行命令': 'Run command', '快捷命令': 'Quick commands', '终端状态': 'Terminal status',
+  '选择数据集': 'Select dataset', '筛选指标名称或来源…': 'Filter indicator name or source…',
+  '搜索来源、指标名称或代码…例如 IMF / OECD / World Bank': 'Search source, indicator name or code… e.g. IMF / OECD / World Bank',
+  '关闭': 'Close', '折线图': 'Line chart', '多系列数据图': 'Multi-series chart'
+};
+function translateZhToEn(raw) {
+  const s = String(raw ?? '');
+  const trimmed = s.trim();
+  if (!trimmed) return s;
+  if (Object.prototype.hasOwnProperty.call(EN_TEXT, trimmed)) {
+    return s.replace(trimmed, EN_TEXT[trimmed]);
+  }
+  for (const [re, repl] of EN_RULES) if (re.test(trimmed)) return s.replace(trimmed, trimmed.replace(re, repl));
+  return s;
+}
+let i18nApplying = false;
+function applyLangDom(root = document.body) {
+  if (document.documentElement.dataset.lang !== 'en' || i18nApplying) return;
+  i18nApplying = true;
+  try {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        const p = n.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        const tag = p.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const n of nodes) {
+      if (n.nodeValue == null || !/[\u4e00-\u9fff]/.test(n.nodeValue)) continue;
+      if (n.__zhText === undefined) n.__zhText = n.nodeValue;
+      const next = translateZhToEn(n.__zhText);
+      if (next !== n.nodeValue) n.nodeValue = next;
+    }
+    for (const el of root.querySelectorAll('[placeholder],[aria-label],[title]')) {
+      for (const attr of ['placeholder', 'aria-label', 'title']) {
+        if (!el.hasAttribute(attr)) continue;
+        const v = el.getAttribute(attr);
+        if (!/[\u4e00-\u9fff]/.test(v)) continue;
+        const key = 'zh' + attr.replace(/-/g, '');
+        if (el.dataset[key] === undefined) el.dataset[key] = v;
+        const orig = el.dataset[key];
+        let next = EN_ATTR[orig] || translateZhToEn(orig);
+        if (next === orig && attr === 'title' && /命令栏：/.test(orig)) next = 'Command bar: /room /compare /source /dataset /curiosities, ? for shortcuts';
+        if (next !== v) el.setAttribute(attr, next);
+      }
+    }
+  } finally { i18nApplying = false; }
+}
+function initLang() {
+  const root = document.documentElement;
+  const lang = localStorage.getItem('tw-lang') === 'en' ? 'en' : 'zh';
+  root.dataset.lang = lang;
+  root.lang = lang === 'en' ? 'en' : 'zh-CN';
+  const btn = $('#langToggle');
+  if (btn) {
+    btn.textContent = lang === 'en' ? '中文' : 'EN';
+    btn.title = lang === 'en' ? '切换到中文 / Switch to Chinese' : 'Switch to English / 切换为英文';
+    btn.setAttribute('aria-label', btn.title);
+    btn.addEventListener('click', () => {
+      try { localStorage.setItem('tw-lang', lang === 'en' ? 'zh' : 'en'); } catch {}
+      location.reload();
+    });
+  }
+  if (lang !== 'en') return;
+  applyLangDom();
+  let scheduled = false;
+  const observer = new MutationObserver(() => {
+    if (scheduled || i18nApplying) return;
+    scheduled = true;
+    requestAnimationFrame(() => { scheduled = false; applyLangDom(); });
+  });
+  for (const sel of ['#view', '#indicatorModalBody', '#paletteResults', '#watchList', '#snapshotPill', '#shortcutsModal', '#toast']) {
+    const el = $(sel); if (el) observer.observe(el, { childList: true, subtree: true, characterData: true });
+  }
+}
 
+boot();

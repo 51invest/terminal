@@ -5,22 +5,22 @@
     {
       "file": "series/market-01.json",
       "count": 8,
-      "bytes": 177039
+      "bytes": 178085
     },
     {
       "file": "series/real-01.json",
       "count": 39,
-      "bytes": 399899
+      "bytes": 401593
     },
     {
       "file": "series/global-01.json",
       "count": 12,
-      "bytes": 568258
+      "bytes": 569430
     },
     {
       "file": "series/global-02.json",
       "count": 39,
-      "bytes": 622948
+      "bytes": 658242
     },
     {
       "file": "series/global-03.json",
@@ -29,63 +29,63 @@
     },
     {
       "file": "series/society-01.json",
-      "count": 155,
-      "bytes": 711114
+      "count": 151,
+      "bytes": 710354
     },
     {
       "file": "series/society-02.json",
-      "count": 186,
-      "bytes": 725368
+      "count": 179,
+      "bytes": 721575
     },
     {
       "file": "series/society-03.json",
-      "count": 148,
-      "bytes": 694691
+      "count": 135,
+      "bytes": 695999
     },
     {
       "file": "series/society-04.json",
-      "count": 60,
-      "bytes": 337088
+      "count": 84,
+      "bytes": 398704
     },
     {
       "file": "series/environment-01.json",
       "count": 119,
-      "bytes": 647751
+      "bytes": 659996
     },
     {
       "file": "series/daily-01.json",
       "count": 62,
-      "bytes": 345742
+      "bytes": 351092
     },
     {
       "file": "series/economy-01.json",
-      "count": 129,
-      "bytes": 707682
+      "count": 123,
+      "bytes": 703232
     },
     {
       "file": "series/economy-02.json",
-      "count": 129,
-      "bytes": 698589
+      "count": 121,
+      "bytes": 695944
     },
     {
       "file": "series/economy-03.json",
-      "count": 141,
-      "bytes": 706809
+      "count": 143,
+      "bytes": 707506
     },
     {
       "file": "series/economy-04.json",
-      "count": 145,
-      "bytes": 706162
+      "count": 136,
+      "bytes": 703856
     },
     {
       "file": "series/economy-05.json",
-      "count": 135,
-      "bytes": 675596
+      "count": 142,
+      "bytes": 698497
     },
     {
       "file": "series/economy-06.json",
-      "count": 25,
-      "bytes": 348101
+      "count": 39,
+      "bytes": 426538
     },
     {
       "file": "series/economy-07.json",

@@ -1963,6 +1963,18 @@ async function boot() {
 }
 /* ---------- R94D: English interface (zh default, EN toggle persisted locally) ---------- */
 const EN_TEXT = {
+  '终端': 'Terminal', '首页': 'Home', '图表': 'Charts', 'AI 工具': 'AI Tools', '经济学': 'Economics', '金融': 'Finance',
+  '投资': 'Invest', '历史': 'History', '课程': 'Curriculum', '导航': 'Nav', '全站导航': 'Site navigation',
+  '51invest 终端': '51invest Terminal', '关于终端': 'About Terminal', '打开命令栏（/）': 'Open command bar (/)',
+  '51invest 终端 · 公开测试版': '51invest Terminal · Public beta',
+  '数据来自 51invest 数据观象台快照；仅供学习研究，不构成投资建议。': 'Data from the 51invest Economic Data Observatory snapshot; for learning and research only, not investment advice.',
+  '巫妖投资 51Invest': '51Invest',
+  '免费学习资料站；每篇标出来源与口径，内容为 AI-only 复核，不冒充人工签字或同行评议；仅供学习参考。': 'A free learning resource; sources and definitions are stated and content is AI-only reviewed, never human sign-off; for learning only.',
+  '全站': 'Sites', '经济学与金融知识': 'Economics & finance knowledge', '探索': 'Explore', '内容地图': 'Contents',
+  '主题': 'Topics', '术语': 'Glossary', '搜索': 'Search', '来源台账': 'Sources', '图片来源': 'Image credits',
+  '信任与法务': 'Trust & legal', '关于': 'About', '方法': 'Method', '更正': 'Corrections', '隐私': 'Privacy',
+  '条款与免责声明': 'Terms & disclaimer', '隐私政策': 'Privacy', '数据来源台账': 'Source ledger',
+  '本站全部内容仅供学习与研究参考，不构成投资、法律、税务或会计建议；据此作出的任何决定及后果由使用者自行承担。': 'All content is for learning and research only and is not investment, legal, tax or accounting advice; any decision and consequence is the reader’s own.',
   '总览': 'Overview', '数据画板': 'Explore', '世界切片': 'World Atlas', '多主题对比': 'Multi-Topic Comparison',
   '奇异图室': 'Visual Rooms', '奇趣图集': 'Curiosity Atlas', '宏观指标': 'Macro Dashboard', '估值工具': 'Valuation Lab',
   '组合实验室': 'Portfolio Lab', '数据来源': 'Data & Sources', '关于实验版': 'About this lab',

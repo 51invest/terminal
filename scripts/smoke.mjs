@@ -23,7 +23,7 @@ assert.equal(manifest.count, 1603, 'manifest count');
 assert.ok(manifest.files.every((f) => f.bytes <= 800 * 1024), 'all shards <= 800KB');
 assert.ok(fs.statSync(path.join(process.cwd(), 'data', 'catalog.json')).size <= 600 * 1024, 'catalog <= 600KB');
 const curiosityIndex = await fetch(base + 'data/curiosity-index.json').then((r) => r.json());
-assert.equal(curiosityIndex.count, 357, 'curiosity count 357 (347 + 10 IMF WEO pairs)');
+assert.equal(curiosityIndex.count, 370, 'curiosity count 370 (357 + 13 R108 pairs)');
 console.log('catalog', catalog.count, 'shards', catalog.files.length, 'maxShardKB', Math.max(...manifest.files.map((f) => Math.round(f.bytes / 1024))));
 const macroFetch = [];
 page.on('request', (r) => { if (r.url().includes('macro.json')) macroFetch.push(r.url()); });
@@ -131,7 +131,7 @@ assert.equal(await page.locator('#worldShare').count(), 1, 'world share button')
 await page.goto(base + '#/rooms?q=debt', { waitUntil: 'networkidle' });
 await page.waitForSelector('#roomsSearch');
 assert.equal(await page.locator('#roomsSearch').inputValue(), 'debt', 'shared rooms query restored');
-assert.ok((await page.locator('.room-card').count()) < 36, 'rooms filter works');
+assert.ok((await page.locator('.room-card').count()) < 51, 'rooms filter works');
 assert.equal(await page.locator('#roomsShare').count(), 1, 'rooms share button');
 
 await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
@@ -213,12 +213,12 @@ console.log('curiosities after more', await page.locator('#curiosityGrid .card')
 assert.ok(await page.locator('#curiosityGrid .card').count() >= 48, 'curiosity load more');
 await page.screenshot({ path: path.join(out, '14-curiosities.png'), fullPage: true });
 
-// visual rooms: 36 rooms, detail SVG and duel SVG
+// visual rooms: 51 rooms, detail SVG and duel SVG
 await page.goto(base + '#/rooms', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-card');
 const roomCount = await page.locator('.room-card').count();
 console.log('rooms', roomCount);
-assert.equal(roomCount, 36, 'rooms count');
+assert.equal(roomCount, 51, 'rooms count');
 await page.screenshot({ path: path.join(out, '12-rooms.png'), fullPage: true });
 await page.goto(base + '#/room/100-person-earth', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
@@ -226,6 +226,12 @@ const roomSvgs = await page.locator('.room-chart svg').count();
 console.log('room detail svgs', roomSvgs);
 assert.ok(roomSvgs >= 6, 'room detail svg');
 await page.screenshot({ path: path.join(out, '13-room-100-person-earth.png'), fullPage: true });
+await page.goto(base + '#/room/global-food-prices', { waitUntil: 'networkidle' });
+await page.waitForSelector('.room-chart svg');
+assert.ok((await page.locator('.room-chart svg').count()) >= 3, 'R108 food room svg');
+await page.goto(base + '#/room/crisis-attention', { waitUntil: 'networkidle' });
+await page.waitForSelector('.room-chart svg');
+assert.ok((await page.locator('.room-chart svg').count()) >= 5, 'R108 attention room svg');
 await page.goto(base + '#/duel', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
 const duelSvgs = await page.locator('.room-chart svg').count();

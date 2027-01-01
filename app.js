@@ -588,10 +588,11 @@ function indicatorDetailHTML(ind, opts = {}) {
   const reads = (en && Array.isArray(ind.readEn) && ind.readEn.length ? ind.readEn : (ind.readZh || []));
   const limits = (en && Array.isArray(ind.limitsEn) && ind.limitsEn.length ? ind.limitsEn : (ind.limitsZh || []));
   const licenseText = en ? (ind.licenseEn || ind.licenseZh || '') : (ind.licenseZh || '');
+  const groupText = en ? groupLabelLocalized(ind.group) : groupLabel(ind.group);
   return `
     <div class="detail-head">
       <div>
-        <div class="eyebrow">${esc(groupLabel(ind.group))} · ${esc(ind.frequency || '')}</div>
+        <div class="eyebrow">${esc(groupText)} · ${esc(ind.frequency || '')}</div>
         <${tag} class="${titleClass}" id="indTitle">${esc(shownTitle)}</${tag}>
         <div class="detail-source">${esc(sourceText)}</div>
       </div>
@@ -683,7 +684,7 @@ function indicatorPageHTML(ind) {
   return `
     <div class="page-head ind-page-head">
       <div>
-        <div class="eyebrow">Indicator · ${esc(groupLabel(ind.group))}</div>
+        <div class="eyebrow">${uiLang() === 'en' ? 'Indicator' : '指标'} · ${esc(groupLabelLocalized(ind.group))}</div>
         <div class="ind-page-crumb"><a href="#/macro">← ${esc(L('宏观指标', 'Macro Dashboard'))}</a> · <a href="#/explore?dataset=${esc(encodeURIComponent(ind.id))}">${esc(L('在数据画板打开', 'Open in Data Studio'))}</a></div>
       </div>
       <div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span></div>
@@ -706,6 +707,7 @@ function closeModals() {
 }
 
 function groupLabel(g) { return { economy: '经济与产业', market: '市场与风险', real: '实体与通胀', global: '利率与全球', society: '人口与社会', environment: '环境与能源', daily: '日常生活' }[g] || '其他'; }
+function groupLabelLocalized(g) { return uiLang() === 'en' ? ({ economy: 'Economy & industry', market: 'Markets & risk', real: 'Real economy & inflation', global: 'Rates & global', society: 'Population & society', environment: 'Environment & energy', daily: 'Everyday life' }[g] || 'Other') : groupLabel(g); }
 const GROUP_CHOICES = [['all','全部'],['economy','经济与产业'],['society','人口与社会'],['environment','环境与能源'],['daily','日常生活'],['market','市场与风险'],['real','实体与通胀'],['global','利率与全球']];
 const SERIES_COLORS = Array.from({length:14},(_,i)=>'var(--chart-'+(i+1)+')');
 

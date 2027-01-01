@@ -22,7 +22,7 @@
 
 ## 目录
 
-- `index.html`、`styles.css`、`app.js` — 单页应用本体（无构建步骤；静态资源以 `?v=20270101c` 版本串刷新缓存）
+- `index.html`、`styles.css`、`app.js` — 单页应用本体（无构建步骤；静态资源以 `?v=20270101d` 版本串刷新缓存）
 - `data/` — 构建产物（`macro.json` 仅作构建合并与兼容副本，首屏不加载）
 - `scripts/build-macro.mjs` — 合并 `content/economic-data-observatory/data/snapshots/*` 四期快照 → `data/macro.json`（含 `freshness` 块）
 - `scripts/build-catalog.mjs` — 生成 `data/catalog.json`、`data/series/*.json` 与分片清单；`freshness` 直接复用 macro 口径

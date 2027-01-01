@@ -16,14 +16,14 @@ page.on('request', (r) => { const u = r.url(); if (u.includes('/data/')) dataReq
 
 // catalog + lazy shards contract (no full macro.json on first load)
 const catalog = await fetch(base + 'data/catalog.json').then((r) => { assert.equal(r.status, 200); return r.json(); });
-assert.equal(catalog.count, 1626, 'catalog count');
-assert.equal(catalog.files.length, 23, 'catalog shard count');
+assert.equal(catalog.count, 1643, 'catalog count');
+assert.equal(catalog.files.length, 24, 'catalog shard count');
 const manifest = await fetch(base + 'data/catalog-manifest.json').then((r) => r.json());
-assert.equal(manifest.count, 1626, 'manifest count');
+assert.equal(manifest.count, 1643, 'manifest count');
 assert.ok(manifest.files.every((f) => f.bytes <= 800 * 1024), 'all shards <= 800KB');
 assert.ok(fs.statSync(path.join(process.cwd(), 'data', 'catalog.json')).size <= 600 * 1024, 'catalog <= 600KB');
 const curiosityIndex = await fetch(base + 'data/curiosity-index.json').then((r) => r.json());
-assert.equal(curiosityIndex.count, 386, 'curiosity count 386 (370 R108 + 16 R109 pairs)');
+assert.equal(curiosityIndex.count, 402, 'curiosity count 402 (386 R109 + 16 R110 pairs)');
 console.log('catalog', catalog.count, 'shards', catalog.files.length, 'maxShardKB', Math.max(...manifest.files.map((f) => Math.round(f.bytes / 1024))));
 const macroFetch = [];
 page.on('request', (r) => { if (r.url().includes('macro.json')) macroFetch.push(r.url()); });
@@ -42,7 +42,7 @@ await page.fill('#termCommandInput', 'status');
 await page.press('#termCommandInput', 'Enter');
 await page.waitForSelector('#termOutput:not([hidden])');
 const termStatusOut = await page.locator('#termOutput').innerText();
-assert.ok(termStatusOut.includes('snapshot') && termStatusOut.includes('1626 indicators'), 'inline terminal status command works');
+assert.ok(termStatusOut.includes('snapshot') && termStatusOut.includes('1643 indicators'), 'inline terminal status command works');
 await page.fill('#termCommandInput', 'ls');
 await page.press('#termCommandInput', 'Enter');
 const termLsOut = await page.locator('#termOutput').innerText();
@@ -109,7 +109,7 @@ await page.keyboard.press('Enter');
 await page.waitForSelector('#sourceSearch');
 const sourceFiltered = await page.locator('table.data tbody tr').count();
 console.log('command source filtered rows', sourceFiltered, 'hash', await page.evaluate(() => location.hash));
-assert.ok(sourceFiltered > 0 && sourceFiltered < 1626, 'command /source filters rows');
+assert.ok(sourceFiltered > 0 && sourceFiltered < 1643, 'command /source filters rows');
 await page.keyboard.press('/');
 await page.waitForSelector('#paletteModal:not([hidden])');
 await page.locator('#paletteInput').fill('/compare 通胀');
@@ -131,13 +131,13 @@ assert.equal(await page.locator('#worldShare').count(), 1, 'world share button')
 await page.goto(base + '#/rooms?q=debt', { waitUntil: 'networkidle' });
 await page.waitForSelector('#roomsSearch');
 assert.equal(await page.locator('#roomsSearch').inputValue(), 'debt', 'shared rooms query restored');
-assert.ok((await page.locator('.room-card').count()) < 57, 'rooms filter works');
+assert.ok((await page.locator('.room-card').count()) < 62, 'rooms filter works');
 assert.equal(await page.locator('#roomsShare').count(), 1, 'rooms share button');
 
 await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
 await page.waitForSelector('#exploreChart svg');
 console.log('explore title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count(), 'options', await page.locator('#exploreDataset option').count());
-assert.equal(await page.locator('#exploreDataset option').count(), 1626, 'explore options');
+assert.equal(await page.locator('#exploreDataset option').count(), 1643, 'explore options');
 await page.locator('[data-epalette="ocean"]').click();
 await page.locator('#exploreDataset').selectOption('co2-per-capita');
 await page.waitForSelector('#exploreChart svg');
@@ -189,7 +189,7 @@ await page.goto(base + '#/sources', { waitUntil: 'networkidle' });
 await page.waitForSelector('table.data tbody tr');
 const sourceRows = await page.locator('table.data tbody tr').count();
 console.log('source rows', sourceRows);
-assert.equal(sourceRows, 1626, 'source rows');
+assert.equal(sourceRows, 1643, 'source rows');
 await page.screenshot({ path: path.join(out, '09-sources.png'), fullPage: true });
 
 // curiosity atlas: compact index + 24-card lazy chunks + research notes, no full curiosities/macro dump
@@ -213,12 +213,12 @@ console.log('curiosities after more', await page.locator('#curiosityGrid .card')
 assert.ok(await page.locator('#curiosityGrid .card').count() >= 48, 'curiosity load more');
 await page.screenshot({ path: path.join(out, '14-curiosities.png'), fullPage: true });
 
-// visual rooms: 57 rooms, detail SVG and duel SVG
+// visual rooms: 62 rooms, detail SVG and duel SVG
 await page.goto(base + '#/rooms', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-card');
 const roomCount = await page.locator('.room-card').count();
 console.log('rooms', roomCount);
-assert.equal(roomCount, 57, 'rooms count');
+assert.equal(roomCount, 62, 'rooms count');
 await page.screenshot({ path: path.join(out, '12-rooms.png'), fullPage: true });
 await page.goto(base + '#/room/100-person-earth', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
@@ -238,6 +238,11 @@ assert.ok((await page.locator('.room-chart svg').count()) >= 2, 'R109 bank failu
 await page.goto(base + '#/room/five-faces-of-development', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
 assert.ok((await page.locator('.room-chart svg').count()) >= 5, 'R109 five faces room svg');
+for (const [slug, minSvg, label] of [['sovereign-debt-anatomy', 7, 'R110 sovereign debt room svg'], ['climate-thermometers', 4, 'R110 climate room svg'], ['consumption-carbon-bill', 4, 'R110 consumption carbon room svg'], ['exporter-dynamics', 3, 'R110 exporter dynamics room svg'], ['remittance-price-receiving', 2, 'R110 remittance cost room svg']]) {
+  await page.goto(base + '#/room/' + slug, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.room-chart svg');
+  assert.ok((await page.locator('.room-chart svg').count()) >= minSvg, label);
+}
 await page.goto(base + '#/duel', { waitUntil: 'networkidle' });
 await page.waitForSelector('.room-chart svg');
 const duelSvgs = await page.locator('.room-chart svg').count();
@@ -249,7 +254,7 @@ assert.equal(macroFetch.length, 0, 'no full macro.json downloaded anywhere in sm
 await page.goto(base + '#/sources', { waitUntil: 'networkidle' });
 await page.waitForSelector('#freshnessCard');
 const freshText = await page.locator('#freshnessCard').innerText();
-assert.ok(freshText.includes('数据有多新') && freshText.includes('111 源') && freshText.includes('2026-12-22') && freshText.includes('本地手动批次'), 'freshness card rendered');
+assert.ok(freshText.includes('数据有多新') && freshText.includes('117 源') && freshText.includes('2026-12-22') && freshText.includes('本地手动批次'), 'freshness card rendered');
 const pillInfo = await page.evaluate(() => { const el = document.querySelector('#snapshotPill'); return { tag: el.tagName, href: el.getAttribute('href'), text: el.textContent }; });
 assert.equal(pillInfo.tag, 'A', 'snapshot pill is a link');
 assert.equal(pillInfo.href, '#/sources', 'snapshot pill points to data & sources');

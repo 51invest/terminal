@@ -16,10 +16,10 @@ page.on('request', (r) => { const u = r.url(); if (u.includes('/data/')) dataReq
 
 // catalog + lazy shards contract (no full macro.json on first load)
 const catalog = await fetch(base + 'data/catalog.json').then((r) => { assert.equal(r.status, 200); return r.json(); });
-assert.equal(catalog.count, 1601, 'catalog count');
+assert.equal(catalog.count, 1603, 'catalog count');
 assert.equal(catalog.files.length, 22, 'catalog shard count');
 const manifest = await fetch(base + 'data/catalog-manifest.json').then((r) => r.json());
-assert.equal(manifest.count, 1601, 'manifest count');
+assert.equal(manifest.count, 1603, 'manifest count');
 assert.ok(manifest.files.every((f) => f.bytes <= 800 * 1024), 'all shards <= 800KB');
 assert.ok(fs.statSync(path.join(process.cwd(), 'data', 'catalog.json')).size <= 600 * 1024, 'catalog <= 600KB');
 const curiosityIndex = await fetch(base + 'data/curiosity-index.json').then((r) => r.json());
@@ -42,7 +42,7 @@ await page.fill('#termCommandInput', 'status');
 await page.press('#termCommandInput', 'Enter');
 await page.waitForSelector('#termOutput:not([hidden])');
 const termStatusOut = await page.locator('#termOutput').innerText();
-assert.ok(termStatusOut.includes('snapshot') && termStatusOut.includes('1601 indicators'), 'inline terminal status command works');
+assert.ok(termStatusOut.includes('snapshot') && termStatusOut.includes('1603 indicators'), 'inline terminal status command works');
 await page.fill('#termCommandInput', 'ls');
 await page.press('#termCommandInput', 'Enter');
 const termLsOut = await page.locator('#termOutput').innerText();
@@ -109,7 +109,7 @@ await page.keyboard.press('Enter');
 await page.waitForSelector('#sourceSearch');
 const sourceFiltered = await page.locator('table.data tbody tr').count();
 console.log('command source filtered rows', sourceFiltered, 'hash', await page.evaluate(() => location.hash));
-assert.ok(sourceFiltered > 0 && sourceFiltered < 1601, 'command /source filters rows');
+assert.ok(sourceFiltered > 0 && sourceFiltered < 1603, 'command /source filters rows');
 await page.keyboard.press('/');
 await page.waitForSelector('#paletteModal:not([hidden])');
 await page.locator('#paletteInput').fill('/compare 通胀');
@@ -137,7 +137,7 @@ assert.equal(await page.locator('#roomsShare').count(), 1, 'rooms share button')
 await page.goto(base + '#/explore', { waitUntil: 'networkidle' });
 await page.waitForSelector('#exploreChart svg');
 console.log('explore title', await page.locator('#exploreTitle').innerText(), 'legend', await page.locator('#exploreChart .chart-legend span').count(), 'options', await page.locator('#exploreDataset option').count());
-assert.equal(await page.locator('#exploreDataset option').count(), 1601, 'explore options');
+assert.equal(await page.locator('#exploreDataset option').count(), 1603, 'explore options');
 await page.locator('[data-epalette="ocean"]').click();
 await page.locator('#exploreDataset').selectOption('co2-per-capita');
 await page.waitForSelector('#exploreChart svg');
@@ -189,7 +189,7 @@ await page.goto(base + '#/sources', { waitUntil: 'networkidle' });
 await page.waitForSelector('table.data tbody tr');
 const sourceRows = await page.locator('table.data tbody tr').count();
 console.log('source rows', sourceRows);
-assert.equal(sourceRows, 1601, 'source rows');
+assert.equal(sourceRows, 1603, 'source rows');
 await page.screenshot({ path: path.join(out, '09-sources.png'), fullPage: true });
 
 // curiosity atlas: compact index + 24-card lazy chunks + research notes, no full curiosities/macro dump

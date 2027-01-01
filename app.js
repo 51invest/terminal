@@ -756,7 +756,7 @@ function viewOverview() {
           <div class="term-hero">
             <div class="term-hero-copy">
               <p class="term-kicker"><span class="term-prompt-mark">$</span> whoami <span class="term-sep">→</span> 51invest research terminal <em>// 公开测试版 · beta</em></p>
-              <h1 class="page-title term-title" id="termTitle">研究终端<span class="term-cursor" aria-hidden="true">▋</span></h1>
+              <h1 class="page-title term-title" id="termTitle">巫妖终端<span class="term-cursor" aria-hidden="true">▋</span></h1>
               <p class="page-sub">把宏观周期、世界切片与另类数据放进一个命令行研究台。数据来自 51invest 经济数据观象台快照；不含实时行情，不构成投资建议。</p>
             </div>
             <div class="term-status" aria-label="终端状态">
@@ -1876,7 +1876,7 @@ function viewAbout() {
   const snapCount = (f.snapshots || []).length;
   const count = state.macro.indicators.length;
   const n = (v) => Number(v).toLocaleString('en-US');
-  const sub = L('观澜（Guanlan Terminal）是 51invest 的公开测试版研究终端：把宏观周期、世界切片、另类数据洞察与教学测算放进一个纯静态的网页工作台，与 9 个内容站共用同一套快照、来源台账与设计系统。', 'Guanlan Terminal is 51invest’s public-beta research desk: macro cycles, world slices, alternative-data insights and educational calculators in a purely static workbench, sharing the same snapshots, source ledger and design system as the nine 51invest sites.');
+  const sub = L('巫妖终端（Wuyao Terminal）是 51invest 的公开测试版研究终端：把宏观周期、世界切片、另类数据洞察与教学测算放进一个纯静态的网页工作台，与 9 个内容站共用同一套快照、来源台账与设计系统。', 'Wuyao Terminal is 51invest’s public-beta research desk: macro cycles, world slices, alternative-data insights and educational calculators in a purely static workbench, sharing the same snapshots, source ledger and design system as the nine 51invest sites.');
   const items = [
     L(`浏览 ${n(count)} 项宏观、金融、人口、环境与日常生活指标：走势图、口径、局限、来源与 CSV 导出；`, `Browse ${n(count)} macro, financial, demographic, environmental and everyday-life indicators with charts, definitions, limits, sources and CSV export;`),
     L('数据画板、世界切片与多主题对比：最多 10 项同图叠加，筛选与显示偏好写入本机；', 'Data Studio, World Atlas and multi-topic comparison: overlay up to 10 series, with filters and display preferences stored locally;'),
@@ -1889,7 +1889,7 @@ function viewAbout() {
   const disclaimer = L('仅供学习与研究参考，不构成投资、法律、税务或会计建议；据此决策风险自担。', 'For learning and research only; not investment, legal, tax or accounting advice; decisions are your own.');
   const localNote = L('观察清单、工作区标签、最近查看与显示偏好只保存在本机浏览器（localStorage），不上传、无统计脚本。', 'Watchlist, workspace tabs, recents and display preferences stay in this browser (localStorage); nothing is uploaded and there are no analytics.');
   return `
-    <div class="page-head"><div><div class="eyebrow">About · Guanlan Terminal</div><h1 class="page-title">${esc(L('关于观澜终端', 'About Guanlan Terminal'))}</h1><p class="page-sub">${esc(sub)}</p></div><div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span></div></div>
+    <div class="page-head"><div><div class="eyebrow">About · Wuyao Terminal</div><h1 class="page-title">${esc(L('关于巫妖终端', 'About Wuyao Terminal'))}</h1><p class="page-sub">${esc(sub)}</p></div><div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span></div></div>
     <div class="grid grid-2">
       <div class="card"><div class="card-title"><span>${esc(L('它能做什么', 'What it does'))}</span></div>
         <ul class="about-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -1920,7 +1920,7 @@ const ROUTE_TITLES = {
   '/duel': ['国家对决卡', 'Country Duel'], '/macro': ['宏观指标', 'Macro Dashboard'], '/valuation': ['估值测算', 'Valuation Lab'],
   '/portfolio': ['组合测算', 'Portfolio Lab'], '/sources': ['数据与来源', 'Data & Sources'], '/about': ['关于终端', 'About Terminal']
 };
-const TERMINAL_BASE_TITLE = { zh: '观澜终端 · 51invest Terminal（公开测试版）', en: 'Guanlan Terminal · 51invest Research Desk (Public Beta)' };
+const TERMINAL_BASE_TITLE = { zh: '巫妖终端 · 51invest Terminal（公开测试版）', en: 'Wuyao Terminal · 51invest Research Desk (Public Beta)' };
 function terminalBaseTitle() { return TERMINAL_BASE_TITLE[uiLang()]; }
 function setDocTitle(label) { document.title = label ? `${label} · ${terminalBaseTitle()}` : terminalBaseTitle(); }
 function normalizeHash(h) {
@@ -1955,7 +1955,7 @@ function viewTitleForHash(hash) {
     return { label: room ? room.titleZh : slug, sub: L('图室', 'Room') };
   }
   const t = ROUTE_TITLES[pathPart];
-  return t ? { label: t[en ? 1 : 0], sub: L('页面', 'Page') } : { label: L('观澜终端', 'Guanlan Terminal'), sub: '' };
+  return t ? { label: t[en ? 1 : 0], sub: L('页面', 'Page') } : { label: L('巫妖终端', 'Wuyao Terminal'), sub: '' };
 }
 function renderTabs() {
   const box = $('#wsTabs'); const hint = $('#wsHint');
@@ -2344,9 +2344,9 @@ const EN_TEXT = {
   '终端': 'Terminal', '首页': 'Home', '图表': 'Charts', 'AI 工具': 'AI Tools', '经济学': 'Economics', '货币与市场': 'Money & Markets',
   '投资研究': 'Investing Research', '历史': 'History', '课程': 'Curriculum', '导航': 'Nav', '全站导航': 'Site navigation',
   '51invest 终端': '51invest Terminal', '关于终端': 'About Terminal', '打开命令栏（/）': 'Open command bar (/)',
-  '观澜': 'Guanlan', '观澜终端': 'Guanlan Terminal', '观澜终端 · 51invest': 'Guanlan Terminal · 51invest',
-  '观澜终端 · 公开测试版': 'Guanlan Terminal · Public beta',
-  '观澜终端 · 51invest Terminal（公开测试版）': 'Guanlan Terminal · 51invest Research Desk (Public Beta)',
+  '巫妖': 'Wuyao', '巫妖终端': 'Wuyao Terminal', '巫妖终端 · 51invest': 'Wuyao Terminal · 51invest',
+  '巫妖终端 · 公开测试版': 'Wuyao Terminal · Public beta',
+  '巫妖终端 · 51invest Terminal（公开测试版）': 'Wuyao Terminal · 51invest Research Desk (Public Beta)',
   '51invest 终端 · 公开测试版': '51invest Terminal · Public beta',
   '数据来自 51invest 数据观象台快照；仅供学习研究，不构成投资建议。': 'Data from the 51invest Economic Data Observatory snapshot; for learning and research only, not investment advice.',
   '巫妖投资 51Invest': '51Invest', '巫妖投资 51invest.com': '51invest.com',
@@ -2375,7 +2375,7 @@ const EN_TEXT = {
   '51invest Terminal · 研究终端（公开测试版）': '51invest Terminal · Research Terminal (Public Beta)',
   '键盘快捷键与命令栏': 'Keyboard shortcuts & command bar',
   '切换明暗主题': 'Toggle light/dark theme', '切换语言': 'Switch language',
-  '研究终端': 'Research Terminal', '执行命令': 'Run command', '快捷命令': 'Quick commands', '终端状态': 'Terminal status',
+  '巫妖终端': 'Wuyao Terminal', '研究终端': 'Research Terminal', '执行命令': 'Run command', '快捷命令': 'Quick commands', '终端状态': 'Terminal status',
   '世界切片': 'World Atlas', '多主题对比': 'Multi-Topic Comparison', '数字换日常': 'Everyday Ruler',
   '奇异图室': 'Visual Rooms', '国家对决卡': 'Country Duel', '奇趣图集': 'Curiosity Atlas', '宏观指标': 'Macro Dashboard',
   '数据画板': 'Explore Data Studio', '数据与来源': 'Data & Provenance', '关于实验版': 'About this lab',

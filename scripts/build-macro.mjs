@@ -29,7 +29,8 @@ for (const date of dirs) {
       const pts = s.points || [];
       for (let i = pts.length - 1; i >= 0; i--) {
         const d = String(pts[i]?.[0] ?? '');
-        if (dateRe.test(d) && d <= capDate) { if (!best || d > best) best = d; break; }
+        const dEnd = /^\d{4}$/.test(d) ? `${d}-12-31` : d;
+        if (dateRe.test(d) && dEnd <= capDate) { if (!best || d > best) best = d; break; }
       }
     }
     rawLatest.set(ind.id, best);

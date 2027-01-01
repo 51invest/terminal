@@ -1,4 +1,4 @@
-# 观澜终端 Guanlan Terminal（公开测试版）
+# 巫妖终端 Wuyao Terminal（公开测试版）
 
 51invest 的公开测试版研究台：**纯静态、零运行时依赖、无登录、无后端、无运行时 AI** 的单页应用（原生 JS + hash 路由），与九个 51invest 站点共用同一批快照、来源台账与设计系统。
 
@@ -22,7 +22,7 @@
 
 ## 目录
 
-- `index.html`、`styles.css`、`app.js` — 单页应用本体（无构建步骤；静态资源以 `?v=20270101d` 版本串刷新缓存）
+- `index.html`、`styles.css`、`app.js` — 单页应用本体（无构建步骤；静态资源以 `?v=20270101e` 版本串刷新缓存）
 - `data/` — 构建产物（`macro.json` 仅作构建合并与兼容副本，首屏不加载）
 - `scripts/build-macro.mjs` — 合并 `content/economic-data-observatory/data/snapshots/*` 四期快照 → `data/macro.json`（含 `freshness` 块）
 - `scripts/build-catalog.mjs` — 生成 `data/catalog.json`、`data/series/*.json` 与分片清单；`freshness` 直接复用 macro 口径
@@ -43,9 +43,15 @@
 - **动态 `document.title`**：按路由与当前指标更新浏览器标题（中英双语）。
 - **英文模式**：指标整页标题、单位、来源、方法、怎么读/局限、许可在 EN 下使用对应英文字段；新增界面文案全部走 `L(zh,en)` 或 `EN_TEXT`。
 
+### R105（2027-01-01）
+
+- **改名**：应用内旧名“观澜 / Guanlan Terminal”全部改为 **巫妖终端 / Wuyao Terminal**，首页大标题、顶栏品牌、About、页脚、文档标题同步。
+- **数据扩容**：新增 3 个来源（UNDP HDR 人类发展指数 5 项、FAO 食品价格指数 1 项、UNHCR 难民统计 3 项）并扩展 UN WPP（+4 项）、Ember（容量/排放 +2 项）、OpenAlex（经济/气候/不平等论文 +3 项），共 +18 项指标；总账 99 源 / 1,598 指标 / 6,261 系列 / 470,635 点。
+- **更新节律与许可**：来源总台账（`https://charts.51invest.com/ledger/`）新增按日/周/月/年建议更新批次与逐源“许可使用判断”；本终端 `freshness` 与 charts 同源一致（最新观测最早 2009 / 中位 2025 / 最晚 2026-12-30，排除 2027 及以后预测年份）。
+
 ### 既有能力
 
-- **数据画板 `#/explore`**：任选 1,580 项指标，区间（1Y/3Y/5Y/10Y/30Y/ALL 等按频率适配）、配色（vivid/ocean/sunset/forest）、图型（line/area/bar）、国家序列 chips 开关、预设、CSV 导出、分享链接。
+- **数据画板 `#/explore`**：任选 1,598 项指标，区间（1Y/3Y/5Y/10Y/30Y/ALL 等按频率适配）、配色（vivid/ocean/sunset/forest）、图型（line/area/bar）、国家序列 chips 开关、预设、CSV 导出、分享链接。
 - **世界切片 `#/world`**：按主题 / 领域 / 频率 / 搜索筛选指标卡（多国迷你走势）。
 - **多主题对比 `#/pairing`**：分类 + 搜索多选指标，最多 10 项同图归一化叠加，一键主题组合。
 - **奇趣图集 `#/curiosities`**：357 组跨领域配对，分级筛选、渐进加载、研究笔记（假设、对齐、滚动窗口、结论、反例、可复现）。

@@ -12,6 +12,67 @@ const PALETTES = {
 };
 const paletteColors = (name) => PALETTES[name] || PALETTES.vivid;
 
+/* ---------- R101–R104: local storage, language helpers, tabs, preferences, recents ---------- */
+const PREF_KEY = 'tw-prefs';
+const TABS_KEY = 'tw-tabs';
+const RECENT_KEY = 'tw-recent';
+const MAX_TABS = 8;
+const MAX_RECENT = 12;
+const DEFAULT_COMPARE_IDS = ['price-eggs', 'price-coffee', 'price-gasoline', 'wage-ahe', 'us-cpi-yoy', 'us-unemployment'];
+const PREF_DEFAULTS = {
+  exploreRange: 'ALL', explorePalette: 'vivid', exploreType: 'area',
+  pairingIds: null, pairingCat: 'all',
+  worldGroup: 'all', worldFreq: 'all', worldTheme: 'all',
+  curiosityGrade: 'all'
+};
+const uiLang = () => { try { return localStorage.getItem('tw-lang') === 'en' ? 'en' : 'zh'; } catch { return 'zh'; } };
+const L = (zh, en) => (uiLang() === 'en' ? en : zh);
+
+function defaultPrefs() { return { ...PREF_DEFAULTS, pairingIds: null }; }
+function loadPrefs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREF_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return defaultPrefs();
+    const p = defaultPrefs();
+    if (['ALL', '1Y', '3Y', '5Y', '10Y', '30Y'].includes(raw.exploreRange)) p.exploreRange = raw.exploreRange;
+    if (['vivid', 'ocean', 'sunset', 'forest'].includes(raw.explorePalette)) p.explorePalette = raw.explorePalette;
+    if (['line', 'area', 'bar'].includes(raw.exploreType)) p.exploreType = raw.exploreType;
+    if (Array.isArray(raw.pairingIds)) p.pairingIds = raw.pairingIds.filter((x) => typeof x === 'string').slice(0, 10);
+    if (typeof raw.pairingCat === 'string' && raw.pairingCat) p.pairingCat = raw.pairingCat;
+    if (['all', 'daily', 'weekly', 'monthly', 'quarterly', 'annual'].includes(raw.worldFreq)) p.worldFreq = raw.worldFreq;
+    if (typeof raw.worldGroup === 'string' && raw.worldGroup) p.worldGroup = raw.worldGroup;
+    if (typeof raw.worldTheme === 'string' && raw.worldTheme) p.worldTheme = raw.worldTheme;
+    if (['all', 'contemporaneous', 'descriptive', 'lead-signal'].includes(raw.curiosityGrade)) p.curiosityGrade = raw.curiosityGrade;
+    return p;
+  } catch { return defaultPrefs(); }
+}
+function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify(state.prefs)); } catch {} }
+
+function loadTabs() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null');
+    if (!raw || !Array.isArray(raw.items)) return [];
+    return raw.items
+      .filter((t) => t && typeof t.hash === 'string' && typeof t.label === 'string')
+      .slice(0, MAX_TABS)
+      .map((t, i) => ({ id: String(t.id || `tab${i}`), hash: normalizeHash(t.hash), label: t.label, sub: String(t.sub || ''), createdAt: Number(t.createdAt) || 0 }));
+  } catch { return []; }
+}
+function saveTabs() { try { localStorage.setItem(TABS_KEY, JSON.stringify({ v: 1, items: state.tabs })); } catch {} }
+function loadRecent() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.hash === 'string' && typeof x.label === 'string').slice(0, MAX_RECENT) : [];
+  } catch { return []; }
+}
+function saveRecent() { try { localStorage.setItem(RECENT_KEY, JSON.stringify(state.recent)); } catch {} }
+function recordRecent(type, id, label, hash) {
+  if (!label || !hash) return;
+  const entry = { type, id, label, hash: normalizeHash(hash), ts: Date.now() };
+  state.recent = [entry, ...(state.recent || []).filter((x) => !(x.type === type && x.id === id))].slice(0, MAX_RECENT);
+  saveRecent();
+}
+
 const state = {
   macro: null,
   curiosities: null,
@@ -24,6 +85,9 @@ const state = {
   curiosityQuery: '',
   rooms: null,
   watch: loadWatch(),
+  tabs: loadTabs(),
+  prefs: loadPrefs(),
+  recent: loadRecent(),
   macroGroup: 'all',
   macroQuery: '',
   dcfInputs: null,
@@ -36,13 +100,13 @@ const state = {
   explore: { datasetId: 'life-expectancy', range: 'ALL', palette: 'vivid', chartType: 'area', selectedSeries: null },
   worldGroup: 'all', worldTheme: 'all', worldFreq: 'all', worldQuery: '', worldLimit: 48,
   roomQuery: '', sourceQuery: '',
-  compareIds: ['price-eggs', 'price-coffee', 'price-gasoline', 'wage-ahe', 'us-cpi-yoy', 'us-unemployment'], compareCat: 'all', compareQuery: ''
+  compareIds: DEFAULT_COMPARE_IDS.slice(), compareCat: 'all', compareQuery: ''
 };
 state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20261230h';
+const DATA_VER = '20270101c';
 
 /* ---------- R82: URL state & share helpers ---------- */
 function updateHashQuery(path, params) {
@@ -77,11 +141,29 @@ function hydrateCatalog(cat) {
       _stats: { latest: r[6] ? [r[6], r[7]] : null, prev: null, base: null, hasYear: changeAbs != null, changeAbs, changePct: r[9], min, max, points }
     };
   });
-  state.macro = { snapshotId: cat.snapshotId, retrievedAt: cat.retrievedAt || '', indicators };
+  state.macro = { snapshotId: cat.snapshotId, retrievedAt: cat.retrievedAt || '', freshness: cat.freshness || null, indicators };
   state.shardFiles = cat.files || [];
   state.byId = new Map(indicators.map((x, i) => [x.id, i]));
   state.loadedShards = new Map();
   state.shardPromises = new Map();
+  applyStoredPrefs();
+}
+
+function applyStoredPrefs() {
+  const p = state.prefs;
+  if (!p) return;
+  state.explore.range = p.exploreRange || 'ALL';
+  state.explore.palette = p.explorePalette || 'vivid';
+  state.explore.chartType = p.exploreType || 'area';
+  if (p.pairingCat) state.compareCat = p.pairingCat;
+  if (Array.isArray(p.pairingIds) && p.pairingIds.length >= 2) {
+    const valid = p.pairingIds.filter((id) => state.byId.has(id));
+    if (valid.length >= 2) state.compareIds = valid.slice(0, 10);
+  }
+  state.worldGroup = p.worldGroup || 'all';
+  state.worldFreq = p.worldFreq || 'all';
+  state.worldTheme = p.worldTheme || 'all';
+  state.curiosityGrade = p.curiosityGrade || 'all';
 }
 
 async function ensureShard(idx) {
@@ -452,52 +534,100 @@ function renderWatch() {
   $$('[data-watch-ind]', box).forEach((b) => b.addEventListener('click', () => openIndicator(b.dataset.watchInd)));
 }
 
-/* ---------- modal ---------- */
+/* ---------- modal & indicator detail (R101–R104) ---------- */
 function rangeButtonsHTML(ind) {
-  if (ind.frequency === 'annual') return '<button data-range="10Y">10Y</button><button data-range="30Y">30Y</button><button data-range="ALL" class="active">全部年份</button>';
+  if (ind.frequency === 'annual') return `<button data-range="10Y">10Y</button><button data-range="30Y">30Y</button><button data-range="ALL" class="active">${esc(L('全部年份', 'All years'))}</button>`;
   return '<button data-range="1Y">1Y</button><button data-range="3Y" class="active">3Y</button><button data-range="5Y">5Y</button><button data-range="ALL">ALL</button>';
 }
-async function openIndicator(id) {
-  const ind = await ensureIndicator(id);
-  if (!ind) return;
-  const modal = $('#indicatorModal');
-  const body = $('#indicatorModalBody');
+function asOfText() {
+  const snap = state.macro?.snapshotId || '';
+  return L(`快照 ${snap} · 非实时`, `Snapshot ${snap} · not live`);
+}
+function indicatorChartsUrl(id) {
+  const prefix = uiLang() === 'en' ? '/en' : '';
+  return `https://charts.51invest.com${prefix}/i/${encodeURIComponent(String(id).toLowerCase())}/`;
+}
+function indicatorShareUrl(id) {
+  return `${location.origin}${location.pathname}#/i/${encodeURIComponent(id)}`;
+}
+function copyText(text, okMsg) {
+  const done = () => toast(okMsg);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => window.prompt(L('复制链接：', 'Copy link:'), text));
+  } else window.prompt(L('复制链接：', 'Copy link:'), text);
+}
+function exportIndicatorCsv(ind) {
+  const rows = [['series', 'date', 'value']];
+  for (const s of ind.series || []) {
+    const name = String(s.nameZh || s.key || '').replace(/"/g, '""');
+    for (const p of s.points || []) if (p && p[1] != null) rows.push([`"${name}"`, String(p[0]), String(p[1])]);
+  }
+  const blob = new Blob([`\ufeff${rows.map((r) => r.join(',')).join('\n')}\n`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `51invest-${ind.id}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+  toast(L('已导出 CSV', 'CSV exported'));
+}
+function indicatorDetailHTML(ind, opts = {}) {
+  const page = !!opts.page;
+  const en = uiLang() === 'en';
   const st = seriesStats(ind);
   const change = pctChange(ind, st);
   const trend = trendClass(st.changeAbs);
-  const watched = isWatched('indicators', id);
-  body.innerHTML = `
+  const watched = isWatched('indicators', ind.id);
+  const tag = page ? 'h1' : 'h2';
+  const titleClass = page ? 'page-title detail-title' : 'detail-title';
+  const snap = state.macro.snapshotId;
+  const asof = L(`快照 ${snap} · 最新 ${st.latest?.[0] || '—'}`, `Snapshot ${snap} · latest ${st.latest?.[0] || '—'}`);
+  const shownTitle = en && ind.titleEn ? ind.titleEn : ind.titleZh;
+  const unit = en && ind.unitEn ? ind.unitEn : ind.unitZh;
+  const sourceText = en && ind.sourceEn ? ind.sourceEn : ind.sourceZh;
+  const methodText = en ? (ind.methodEn || ind.methodZh || ind.shortEn || ind.shortZh || '') : (ind.methodZh || ind.shortZh || '');
+  const reads = (en && Array.isArray(ind.readEn) && ind.readEn.length ? ind.readEn : (ind.readZh || []));
+  const limits = (en && Array.isArray(ind.limitsEn) && ind.limitsEn.length ? ind.limitsEn : (ind.limitsZh || []));
+  const licenseText = en ? (ind.licenseEn || ind.licenseZh || '') : (ind.licenseZh || '');
+  return `
     <div class="detail-head">
       <div>
         <div class="eyebrow">${esc(groupLabel(ind.group))} · ${esc(ind.frequency || '')}</div>
-        <h2 class="detail-title" id="indTitle">${esc(ind.titleZh)}</h2>
-        <div class="detail-source">${esc(ind.sourceZh)}</div>
+        <${tag} class="${titleClass}" id="indTitle">${esc(shownTitle)}</${tag}>
+        <div class="detail-source">${esc(sourceText)}</div>
       </div>
-      <div class="detail-latest"><div class="v">${esc(fmtVal(st.latest?.[1]))} <span style="font-size:12px;font-weight:500;color:var(--muted)">${esc(ind.unitZh)}</span></div>
-        <div class="c ${trend}">近一年 ${esc(change)} · ${esc(st.latest?.[0])}</div></div>
+      <div class="detail-latest"><div class="v">${esc(fmtVal(st.latest?.[1]))} <span style="font-size:12px;font-weight:500;color:var(--muted)">${esc(unit)}</span></div>
+        <div class="c ${trend}">${esc(L('近一年', '1Y'))} ${esc(change)} · ${esc(L('最新', 'latest'))} ${esc(st.latest?.[0] || '—')}</div></div>
     </div>
     <div class="chart-box detail-chart" id="indDetailChart"><div class="chart-tip"></div></div>
-    <div class="toolbar" style="margin:10px 0 0;justify-content:space-between">
+    <div class="toolbar detail-toolbar" style="margin:10px 0 0;justify-content:space-between">
       <div class="range-row" id="indRange">${rangeButtonsHTML(ind)}</div>
       <div class="detail-actions" style="margin:0">
-        <button class="btn btn-sm star-btn ${watched ? 'on' : ''}" id="indStar" type="button">${watched ? '★ 已加入观察' : '☆ 加入观察'}</button>
-        <a class="btn btn-sm" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">查看原始来源 ↗</a>
+        <button class="btn btn-sm star-btn ${watched ? 'on' : ''}" id="indStar" type="button">${watched ? L('★ 已加入观察', '★ Watching') : L('☆ 加入观察', '☆ Watch')}</button>
+        <button class="btn btn-sm" id="indCopyLink" type="button">${esc(L('复制链接', 'Copy link'))}</button>
+        <button class="btn btn-sm" id="indExportCsv" type="button">${esc(L('导出 CSV', 'Export CSV'))}</button>
+        ${page ? '' : `<a class="btn btn-sm" href="#/i/${esc(encodeURIComponent(ind.id))}" data-open-fullpage="${esc(ind.id)}">${esc(L('在新页面打开', 'Open full page'))}</a>`}
+        <a class="btn btn-sm" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">${esc(L('原始来源 ↗', 'Original source ↗'))}</a>
       </div>
     </div>
+    <p class="asof-line"><span class="asof-badge">${esc(asof)}</span> <span class="muted">· ${esc(L('快照制，非实时行情', 'Snapshot-based, not live'))}</span></p>
     <div class="detail-meta">
-      <div><span>最新值</span><b>${esc(fmtVal(st.latest?.[1]))} ${esc(ind.unitZh)}</b></div>
-      <div><span>区间高 / 低</span><b>${esc(fmtVal(st.max))} / ${esc(fmtVal(st.min))}</b></div>
-      <div><span>频率</span><b>${esc(ind.frequency || '—')}</b></div>
-      <div><span>快照日期</span><b>${esc(st.latest?.[0] || '—')}</b></div>
+      <div><span>${esc(L('最新值', 'Latest'))}</span><b>${esc(fmtVal(st.latest?.[1]))} ${esc(unit)}</b></div>
+      <div><span>${esc(L('区间高 / 低', 'Range high / low'))}</span><b>${esc(fmtVal(st.max))} / ${esc(fmtVal(st.min))}</b></div>
+      <div><span>${esc(L('频率', 'Frequency'))}</span><b>${esc(ind.frequency || '—')}</b></div>
+      <div><span>${esc(L('最新观测 / 快照', 'Latest obs. / snapshot'))}</span><b>${esc(st.latest?.[0] || '—')} · ${esc(snap)}</b></div>
     </div>
     <div class="detail-prose">
-      <div><h4>口径 / 方法</h4><p>${esc(ind.methodZh || ind.shortZh || '')}</p></div>
-      <div><h4>怎么读</h4><ul>${(ind.readZh || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
-      <div><h4>局限 / 边界</h4><ul>${(ind.limitsZh || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
-      <div><h4>来源与许可见「数据与来源」</h4><p>${esc(ind.licenseZh || '按来源条款署名；实验版仅作研究展示。')}</p></div>
+      <div><h4>${esc(L('口径 / 方法', 'Definition / method'))}</h4><p>${esc(methodText)}</p></div>
+      <div><h4>${esc(L('怎么读', 'How to read'))}</h4><ul>${reads.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      <div><h4>${esc(L('局限 / 边界', 'Limits / boundaries'))}</h4><ul>${limits.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+      <div><h4>${esc(L('来源与许可', 'Source & licence'))}</h4><p>${esc(licenseText)} · <a class="link-ext" href="${esc(indicatorChartsUrl(ind.id))}" target="_blank" rel="noopener">${esc(L('图表站完整口径与数据表 ↗', 'Full definition & data table on Charts ↗'))}</a></p></div>
     </div>`;
+}
+function bindIndicatorDetail(root, ind) {
+  const st = seriesStats(ind);
   const showRange = (range) => {
-    const chart = $('#indDetailChart');
+    const chart = $('#indDetailChart', root);
+    if (!chart) return;
     if (ind.frequency === 'annual') {
       const latestYear = Math.max(...ind.series.flatMap((s) => s.points.map((p) => Number(p[0])).filter(Number.isFinite)));
       const cutoff = range === '10Y' ? latestYear - 10 : range === '30Y' ? latestYear - 30 : null;
@@ -516,28 +646,63 @@ async function openIndicator(id) {
     chart.innerHTML = lineChartSVG(pts, { height: 280, yFormat: (v) => fmtVal(v), zeroLine: st.min < 0 && st.max > 0 }) + '<div class="chart-tip"></div>';
     attachLineChartHover(chart, pts, { yFormat: (v) => `${fmtVal(v)} ${ind.unitZh}` });
   };
-  $$('#indRange button', body).forEach((b) => b.addEventListener('click', () => {
-    $$('#indRange button', body).forEach((x) => x.classList.remove('active'));
+  $$('#indRange button', root).forEach((b) => b.addEventListener('click', () => {
+    $$('#indRange button', root).forEach((x) => x.classList.remove('active'));
     b.classList.add('active');
     showRange(b.dataset.range);
   }));
-  $('#indStar', body).addEventListener('click', () => {
-    toggleWatch('indicators', id);
-    const on = isWatched('indicators', id);
-    $('#indStar').classList.toggle('on', on);
-    $('#indStar').textContent = on ? '★ 已加入观察' : '☆ 加入观察';
+  const star = $('#indStar', root);
+  if (star) star.addEventListener('click', () => {
+    toggleWatch('indicators', ind.id);
+    const on = isWatched('indicators', ind.id);
+    star.classList.toggle('on', on);
+    star.textContent = on ? L('★ 已加入观察', '★ Watching') : L('☆ 加入观察', '☆ Watch');
     refreshStarButtons();
   });
+  $('#indCopyLink', root)?.addEventListener('click', () => copyText(indicatorShareUrl(ind.id), L('已复制指标链接', 'Indicator link copied')));
+  $('#indExportCsv', root)?.addEventListener('click', () => exportIndicatorCsv(ind));
   showRange(ind.frequency === 'annual' ? 'ALL' : '3Y');
+}
+async function openIndicator(id) {
+  const ind = await ensureIndicator(id);
+  if (!ind) return;
+  recordRecent('indicator', ind.id, ind.titleZh, `#/i/${encodeURIComponent(ind.id)}`);
+  const modal = $('#indicatorModal');
+  const body = $('#indicatorModalBody');
+  body.innerHTML = indicatorDetailHTML(ind, { page: false });
+  bindIndicatorDetail(body, ind);
   modal.hidden = false;
   document.body.style.overflow = 'hidden';
 }
+function indicatorPageHTML(ind) {
+  const sameAll = state.macro.indicators.filter((x) => x.id !== ind.id && x.sourceId === ind.sourceId);
+  const sameSource = sameAll.slice(0, 12);
+  const chips = sameSource.length
+    ? `<div class="ind-related"><div class="card-title"><span>${esc(L('同来源的其它指标', 'More indicators from this source'))}</span><span class="tag muted">${sameSource.length} / ${sameAll.length + 1}</span></div><div class="chip-row">${sameSource.map((x) => `<a class="chip" href="#/i/${esc(encodeURIComponent(x.id))}">${esc(x.titleZh)}</a>`).join('')}</div></div>`
+    : '';
+  return `
+    <div class="page-head ind-page-head">
+      <div>
+        <div class="eyebrow">Indicator · ${esc(groupLabel(ind.group))}</div>
+        <div class="ind-page-crumb"><a href="#/macro">← ${esc(L('宏观指标', 'Macro Dashboard'))}</a> · <a href="#/explore?dataset=${esc(encodeURIComponent(ind.id))}">${esc(L('在数据画板打开', 'Open in Data Studio'))}</a></div>
+      </div>
+      <div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span></div>
+    </div>
+    <div class="card ind-page-card" style="padding:18px 20px">
+      ${indicatorDetailHTML(ind, { page: true })}
+      <div class="ind-related-links">
+        <a class="btn btn-sm" href="${esc(indicatorChartsUrl(ind.id))}" target="_blank" rel="noopener">${esc(L('在图表站查看完整口径、数据表与相关指标 ↗', 'Full definition, data table & related indicators on Charts ↗'))}</a>
+        <span class="muted">${esc(L('仅供学习研究，不构成投资建议。', 'For learning and research only; not investment advice.'))}</span>
+      </div>
+      ${chips}
+    </div>`;
+}
 function closeModals() {
   $('#indicatorModal').hidden = true;
+  const mbody = $('#indicatorModalBody'); if (mbody) mbody.innerHTML = '';
   $('#paletteModal').hidden = true;
   const shortcuts = $('#shortcutsModal'); if (shortcuts) shortcuts.hidden = true;
   document.body.style.overflow = '';
-  state.paletteItems = [];
 }
 
 function groupLabel(g) { return { economy: '经济与产业', market: '市场与风险', real: '实体与通胀', global: '利率与全球', society: '人口与社会', environment: '环境与能源', daily: '日常生活' }[g] || '其他'; }
@@ -573,7 +738,7 @@ function viewOverview() {
   const statusItems = [
     ['DATASET', `${inds.length} indicators`],
     ['SNAPSHOT', snapshot],
-    ['VIEWS', '11 routes'],
+    ['VIEWS', `${Object.keys(ROUTE_TITLES).length} routes`],
     ['MODE', 'research · public beta']
   ];
 
@@ -785,14 +950,14 @@ const WORLD_THEMES = [
  ['energy','能源与电力','energy|electric|renewable|power|oil|gas|coal|fuel|consumption-per-capita'],
  ['climate','环境与气候','co2|carbon|emission|forest|water|protected|temperature|climate|pollution|pm25|freshwater|ghg|greenhouse|nasa|noaa'],
  ['trade','贸易与产业','export|import|trade|manufactur|industry|industr|services|value-added|investment|capital|gdp|consumption|saving|current-account|debt|tax|revenue|tariff'],
- ['finance','金融与市场','vix|yield|rate|spread|index|nasdaq|stock|credit|exchange|dollar|sofr|eurusd|gold|silver|copper|mortgage|claims|sentiment|fear|greed|market-cap|stocks-turnover|domestic-credit|lending'],
+ ['finance','货币与市场','vix|yield|rate|spread|index|nasdaq|stock|credit|exchange|dollar|sofr|eurusd|gold|silver|copper|mortgage|claims|sentiment|fear|greed|market-cap|stocks-turnover|domestic-credit|lending'],
  ['tech','科技与教育','internet|mobile|patent|research|rd|educat|school|literacy|enrollment|teacher|tertiary|broadband|technology|high-tech'],
  ['resources','资源与矿产','copper|gold|silver|crude|oil|natural-gas|coal|resource|rents|mineral|electricity-consumption|energy-imports|fertilizer|arable'],
  ['world','世界与对比','gdp|population|life-expectancy|co2-per-capita|electricity-access|internet-users|urbanization|forest-area|renewable|gender|gini|poverty']
 ].map(([key,label,re])=>[key,label,re?new RegExp(re,'i'):null]);
 function viewWorld(){
  const sourceCount=new Set(state.macro.indicators.map(x=>x.sourceId||x.sourceZh||'')).size;
- return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界切片</h1><p class="page-sub">'+state.macro.indicators.length+' 项真实指标按 '+WORLD_THEMES.length+' 个主题、7 个领域、20 个来源组织；每一项都是可交互的多国走势图，支持主题、领域、频率与关键词多重筛选，点开任意图卡查看区间、方法与来源。</p></div><div class="page-head-right"><button class="btn" id="worldShare" type="button">复制当前视图链接</button><span class="pill pill-data" id="worldCount"></span></div></div><div class="card" style="margin-bottom:12px"><div class="chip-row" id="worldThemeChips" style="margin-bottom:10px">'+WORLD_THEMES.map(([k,l])=>'<button class="chip '+(state.worldTheme===k?'active':'')+'" type="button" data-wtheme="'+k+'">'+l+'</button>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="worldGroupSel" class="select"><option value="all">全部领域</option>'+GROUP_CHOICES.slice(1).map(([g,l])=>'<option value="'+g+'" '+(state.worldGroup===g?'selected':'')+'>'+l+'</option>').join('')+'</select><select id="worldFreqSel" class="select"><option value="all">全部频率</option><option value="daily" '+(state.worldFreq==='daily'?'selected':'')+'>日度</option><option value="weekly" '+(state.worldFreq==='weekly'?'selected':'')+'>周度</option><option value="monthly" '+(state.worldFreq==='monthly'?'selected':'')+'>月度</option><option value="annual" '+(state.worldFreq==='annual'?'selected':'')+'>年度</option></select><input class="input input-search" id="worldSearch" type="search" placeholder="搜索 '+state.macro.indicators.length+' 项指标名称、代码或来源…" value="'+esc(state.worldQuery)+'" style="max-width:300px" /><button class="btn" id="worldRandom" type="button">随机看一张 ✦</button></div></div><div class="ind-grid" id="worldGrid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div><div style="text-align:center;margin-top:16px"><button class="btn" id="worldMore" type="button">显示更多主题</button></div>';
+ return '<div class="page-head"><div><div class="eyebrow">World Atlas</div><h1 class="page-title">世界切片</h1><p class="page-sub">'+state.macro.indicators.length+' 项真实指标按 '+WORLD_THEMES.length+' 个主题、7 个领域、20 个来源组织；每一项都是可交互的多国走势图，支持主题、领域、频率与关键词多重筛选，点开任意图卡查看区间、方法与来源。</p></div><div class="page-head-right"><span class="pill pill-data">'+esc(asOfText())+'</span><button class="btn" id="worldShare" type="button">复制当前视图链接</button><span class="pill pill-data" id="worldCount"></span></div></div><div class="card" style="margin-bottom:12px"><div class="chip-row" id="worldThemeChips" style="margin-bottom:10px">'+WORLD_THEMES.map(([k,l])=>'<button class="chip '+(state.worldTheme===k?'active':'')+'" type="button" data-wtheme="'+k+'">'+l+'</button>').join('')+'</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><select id="worldGroupSel" class="select"><option value="all">全部领域</option>'+GROUP_CHOICES.slice(1).map(([g,l])=>'<option value="'+g+'" '+(state.worldGroup===g?'selected':'')+'>'+l+'</option>').join('')+'</select><select id="worldFreqSel" class="select"><option value="all">全部频率</option><option value="daily" '+(state.worldFreq==='daily'?'selected':'')+'>日度</option><option value="weekly" '+(state.worldFreq==='weekly'?'selected':'')+'>周度</option><option value="monthly" '+(state.worldFreq==='monthly'?'selected':'')+'>月度</option><option value="annual" '+(state.worldFreq==='annual'?'selected':'')+'>年度</option></select><input class="input input-search" id="worldSearch" type="search" placeholder="搜索 '+state.macro.indicators.length+' 项指标名称、代码或来源…" value="'+esc(state.worldQuery)+'" style="max-width:300px" /><button class="btn" id="worldRandom" type="button">随机看一张 ✦</button></div></div><div class="ind-grid" id="worldGrid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))"></div><div style="text-align:center;margin-top:16px"><button class="btn" id="worldMore" type="button">显示更多主题</button></div>';
 }
 function worldFiltered(){
  const q=state.worldQuery.trim().toLowerCase();
@@ -824,6 +989,7 @@ function syncWorldUrl(){
   if(state.worldTheme!=='all')p.set('theme',state.worldTheme);
   if(state.worldQuery.trim())p.set('q',state.worldQuery.trim());
   updateHashQuery('/world',p);
+  state.prefs.worldGroup=state.worldGroup; state.prefs.worldFreq=state.worldFreq; state.prefs.worldTheme=state.worldTheme; savePrefs();
 }
 function bindWorld(){
   syncWorldUrl();
@@ -844,7 +1010,7 @@ const COMPARE_PRESETS = [
  ['market-risk','市场与风险 6 项',['vix','hy-spread','t10y2y','nasdaq-composite','usdcny','gold-silver']]
 ];
 function viewPairing(){
- return '<div class="page-head"><div><div class="eyebrow">Multi-Topic Comparison</div><h1 class="page-title">多主题对比</h1><p class="page-sub">按分类或搜索直接点击主题即可加入，最多 10 项同时叠加在一张归一化走势图里；也可以先用“主题组合”一键带入 6 条线。</p></div><div class="page-head-right"><button class="btn" id="compareShare" type="button">复制当前视图链接</button></div></div><div class="card preset-card"><div class="card-title"><span>一键主题组合</span><span class="muted" style="font-size:11px">每组 6 条线，可继续增删</span></div><div class="preset-grid" id="comparePresets">'+COMPARE_PRESETS.map(([k,l])=>'<button class="preset-btn" type="button" data-cpreset="'+k+'"><strong>'+l+'</strong><small>6 条线同图叠加</small></button>').join('')+'</div></div><div class="compare-picker"><div class="card picker-card"><div class="card-title"><span>挑选主题</span><span class="muted" id="compareCount" style="font-size:11px"></span></div><div class="chip-row" id="compareCatTabs"></div><input class="input input-search" id="compareSearch" type="search" placeholder="搜索主题名称或英文名…" value="'+esc(state.compareQuery)+'" style="margin:8px 0 10px" /><div class="topic-option-grid" id="compareOptions"></div></div><div class="card selected-card"><div class="card-title"><span>已选主题</span><span class="tag muted" id="compareSelectedCount"></span></div><div id="compareSelected" class="compare-tray"></div><button class="btn btn-sm" id="compareClear" type="button" style="margin-top:10px">清空已选</button><div class="muted" style="font-size:11px;margin-top:8px">点已选卡片上的 × 可移除；颜色与图中线条一一对应。</div></div></div><div id="compareOut"></div>';
+ return '<div class="page-head"><div><div class="eyebrow">Multi-Topic Comparison</div><h1 class="page-title">多主题对比</h1><p class="page-sub">按分类或搜索直接点击主题即可加入，最多 10 项同时叠加在一张归一化走势图里；也可以先用“主题组合”一键带入 6 条线。</p></div><div class="page-head-right"><span class="pill pill-data">'+esc(asOfText())+'</span><button class="btn" id="compareShare" type="button">复制当前视图链接</button></div></div><div class="card preset-card"><div class="card-title"><span>一键主题组合</span><span class="muted" style="font-size:11px">每组 6 条线，可继续增删</span></div><div class="preset-grid" id="comparePresets">'+COMPARE_PRESETS.map(([k,l])=>'<button class="preset-btn" type="button" data-cpreset="'+k+'"><strong>'+l+'</strong><small>6 条线同图叠加</small></button>').join('')+'</div></div><div class="compare-picker"><div class="card picker-card"><div class="card-title"><span>挑选主题</span><span class="muted" id="compareCount" style="font-size:11px"></span></div><div class="chip-row" id="compareCatTabs"></div><input class="input input-search" id="compareSearch" type="search" placeholder="搜索主题名称或英文名…" value="'+esc(state.compareQuery)+'" style="margin:8px 0 10px" /><div class="topic-option-grid" id="compareOptions"></div></div><div class="card selected-card"><div class="card-title"><span>已选主题</span><span class="tag muted" id="compareSelectedCount"></span></div><div id="compareSelected" class="compare-tray"></div><button class="btn btn-sm" id="compareClear" type="button" style="margin-top:10px">清空已选</button><div class="muted" style="font-size:11px;margin-top:8px">点已选卡片上的 × 可移除；颜色与图中线条一一对应。</div></div></div><div id="compareOut"></div>';
 }
 function multiTopicChartSVG(ids, height=360){
  const inds=ids.map(id=>state.macro.indicators.find(x=>x.id===id)).filter(Boolean); if(inds.length<2)return '';
@@ -859,6 +1025,7 @@ function syncPairingUrl(){
   if(state.compareCat!=='all')p.set('cat',state.compareCat);
   p.set('ids',state.compareIds.join(','));
   updateHashQuery('/pairing',p);
+  state.prefs.pairingIds=state.compareIds.slice(0,10); state.prefs.pairingCat=state.compareCat||'all'; savePrefs();
 }
 function bindPairing(){
  const groups=[...new Set(state.macro.indicators.map(x=>x.group))];
@@ -922,7 +1089,7 @@ function viewRooms() {
   const allRooms = state.rooms?.rooms || [];
   const rooms = roomsFiltered();
   const cards = rooms.map((r) => '<article class="card room-card" style="padding:14px;margin-bottom:12px"><a href="#/room/' + esc(r.slug) + '" style="text-decoration:none;color:inherit;display:block"><div class="room-thumb" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.08);margin-bottom:10px">' + r.variants[0].svg + '</div><div class="card-title"><span>' + esc(r.titleZh) + '</span><span class="tag muted">' + r.variants.length + ' 图</span></div><p class="muted" style="font-size:12px;margin:4px 0 0">' + esc(r.subtitleZh) + '</p><div class="muted" style="font-size:11px;margin-top:6px">' + (r.tags || []).map((t) => '#' + esc(t)).join(' ') + '</div></a></article>').join('') || '<div class="notice">没有匹配的图室，换个关键词试试。</div>';
-  return '<div class="page-head"><div><div class="eyebrow">Visual Rooms</div><h1 class="page-title">奇异图室</h1><p class="page-sub">' + allRooms.length + ' 个主题房间：先看图，再读方法与边界；与图表站同源，全部由真实公开指标预计算生成。</p></div><div class="page-head-right"><button class="btn" id="roomsShare" type="button">复制当前视图链接</button><a class="btn" href="#/duel">国家对决</a></div></div><div class="card" style="padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><input class="input input-search" id="roomsSearch" type="search" placeholder="搜索图室名称、说明或标签…" value="' + esc(state.roomQuery) + '" style="max-width:340px" /><span class="muted" id="roomsCount" style="font-size:11px">显示 ' + rooms.length + ' / 共 ' + allRooms.length + ' 个图室</span></div><div class="grid grid-2 room-grid" style="align-items:start">' + cards + '</div>';
+  return '<div class="page-head"><div><div class="eyebrow">Visual Rooms</div><h1 class="page-title">奇异图室</h1><p class="page-sub">' + allRooms.length + ' 个主题房间：先看图，再读方法与边界；与图表站同源，全部由真实公开指标预计算生成。</p></div><div class="page-head-right"><span class="pill pill-data">'+esc(asOfText())+'</span><button class="btn" id="roomsShare" type="button">复制当前视图链接</button><a class="btn" href="#/duel">国家对决</a></div></div><div class="card" style="padding:12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><input class="input input-search" id="roomsSearch" type="search" placeholder="搜索图室名称、说明或标签…" value="' + esc(state.roomQuery) + '" style="max-width:340px" /><span class="muted" id="roomsCount" style="font-size:11px">显示 ' + rooms.length + ' / 共 ' + allRooms.length + ' 个图室</span></div><div class="grid grid-2 room-grid" style="align-items:start">' + cards + '</div>';
 }
 function bindRooms(){
   syncRoomsUrl();
@@ -940,7 +1107,7 @@ function viewRoom(slug) {
   if (!room) return '<div class="page-head"><div><h1 class="page-title">未找到图室</h1><p class="page-sub"><a href="#/rooms">返回奇异图室</a></p></div></div>';
   const cards = room.variants.map((v) => '<article class="card" style="padding:14px;margin-bottom:12px"><div class="card-title"><span>' + esc(v.labelZh) + '</span></div><div class="room-chart" style="border-radius:10px;overflow:hidden;background:rgba(127,127,127,.05);margin:8px 0">' + v.svg + '</div><p class="muted" style="font-size:12px;margin:4px 0 8px">' + esc(v.captionZh) + '</p><div class="chip-row">' + (v.indicatorIds || []).map((id) => '<button class="chip" type="button" data-open-ind="' + esc(id) + '">' + esc(id) + '</button>').join('') + '</div></article>').join('');
   const links = (room.indicatorIds || []).map((id) => '<button class="chip" type="button" data-open-ind="' + esc(id) + '">' + esc(id) + '</button>').join('');
-  return '<div class="page-head"><div><div class="eyebrow">Visual Room · ' + esc(room.slug) + '</div><h1 class="page-title">' + esc(room.titleZh) + '</h1><p class="page-sub">' + esc(room.subtitleZh) + '</p></div><div class="page-head-right"><a class="btn" href="#/rooms">← 全部图室</a></div></div><div class="notice" style="margin-bottom:12px"><strong>如何读：</strong>' + esc(room.howZh) + '</div><div class="grid grid-2" style="align-items:start">' + cards + '</div><div class="card" style="padding:14px;margin-top:12px"><div class="card-title"><span>数据与方法</span></div><p style="font-size:13px">' + esc(room.methodZh) + '</p><p class="muted" style="font-size:12px">边界：' + esc((room.limitsZh || []).join(' ')) + '</p><div class="chip-row" style="margin-top:8px">' + links + '</div><p class="muted" style="font-size:11px;margin-top:8px">与图表站同源：' + esc('https://charts.51invest.com/rooms/' + room.slug + '/') + '</p></div>';
+  return '<div class="page-head"><div><div class="eyebrow">Visual Room · ' + esc(room.slug) + '</div><h1 class="page-title">' + esc(room.titleZh) + '</h1><p class="page-sub">' + esc(room.subtitleZh) + '</p></div><div class="page-head-right"><span class="pill pill-data">'+esc(asOfText())+'</span><a class="btn" href="#/rooms">← 全部图室</a></div></div><div class="notice" style="margin-bottom:12px"><strong>如何读：</strong>' + esc(room.howZh) + '</div><div class="grid grid-2" style="align-items:start">' + cards + '</div><div class="card" style="padding:14px;margin-top:12px"><div class="card-title"><span>数据与方法</span></div><p style="font-size:13px">' + esc(room.methodZh) + '</p><p class="muted" style="font-size:12px">边界：' + esc((room.limitsZh || []).join(' ')) + '</p><div class="chip-row" style="margin-top:8px">' + links + '</div><p class="muted" style="font-size:11px;margin-top:8px">与图表站同源：' + esc('https://charts.51invest.com/rooms/' + room.slug + '/') + '</p></div>';
 }
 function viewDuel() {
   const room = (state.rooms?.rooms || []).find((r) => r.slug === 'country-duel');
@@ -964,7 +1131,7 @@ function viewCuriosities() {
   const grades = idx?.grades || {};
   const defs = [['all', '全部', total], ['contemporaneous', '同期相关', grades.contemporaneous || 0], ['descriptive', '描述性', grades.descriptive || 0], ['lead-signal', '领先信号', grades['lead-signal'] || 0]];
   const chips = defs.map(([k, l, n]) => `<button class="chip ${state.curiosityGrade === k ? 'active' : ''}" type="button" data-cgrade="${k}">${l} <span class="muted" style="font-size:10px">${n}</span></button>`).join('');
-  return `<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">${total} 组真实主题两两成图，并附研究笔记：首屏只加载 24 组卡片、所需研究笔记与指标分片，其余按需读取；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><button class="btn" id="curiosityShare" type="button">复制当前视图链接</button><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">Curiosity Atlas</div><h1 class="page-title">奇趣图集</h1><p class="page-sub">${total} 组真实主题两两成图，并附研究笔记：首屏只加载 24 组卡片、所需研究笔记与指标分片，其余按需读取；相关不等于因果，不构成投资建议。</p></div><div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span><button class="btn" id="curiosityShare" type="button">复制当前视图链接</button><button class="btn btn-primary" id="randomCuriosity" type="button">随机看一张 ✦</button></div></div>
     <div class="card" style="margin-bottom:12px"><div class="chip-row" id="curiosityGradeChips" style="margin-bottom:10px">${chips}</div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input class="input input-search" id="curiositySearch" type="search" placeholder="搜索主题名称、指标代码…" value="${esc(state.curiosityQuery)}" style="max-width:320px" /><span class="muted" id="curiosityCount" style="font-size:11px"></span></div></div>
     <div class="grid grid-2" id="curiosityGrid" style="align-items:start"><div class="muted" style="padding:20px">正在加载图卡与研究笔记…</div></div>
     <div style="text-align:center;margin-top:16px"><button class="btn" id="curiosityMore" type="button">显示更多</button></div>`;
@@ -1003,6 +1170,7 @@ function syncCuriositiesUrl(){
   if(state.curiosityQuery.trim())p.set('q',state.curiosityQuery.trim());
   if(state.curiosityGrade!=='all')p.set('grade',state.curiosityGrade);
   updateHashQuery('/curiosities',p);
+  state.prefs.curiosityGrade=state.curiosityGrade; savePrefs();
 }
 function bindCuriosities() {
   syncCuriositiesUrl();
@@ -1038,7 +1206,7 @@ function viewMacro() {
         <h1 class="page-title">宏观指标</h1>
         <p class="page-sub">${state.macro.indicators.length} 项来自 51invest 数据观象台快照的指标：涵盖利率、通胀、汇率与市场风险，也加入世界银行 WDI 的人口、寿命、环境、能源与日常生活主题。点击任意指标查看走势、方法和局限。</p>
       </div>
-      <div class="page-head-right"><span class="pill pill-data">快照 ${esc(state.macro.snapshotId)}</span></div>
+      <div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span></div>
     </div>
     <div class="toolbar">
       <div class="chip-row" id="macroChips">
@@ -1148,7 +1316,7 @@ function viewValuation(tab = 'dcf') {
   const tabs = `<div class="tool-tabs"><button type="button" data-vtab="dcf" class="${tab === 'dcf' ? 'active' : ''}">DCF 估值</button><button type="button" data-vtab="bond" class="${tab === 'bond' ? 'active' : ''}">债券计算器</button></div>`;
   if (tab === 'bond') {
     return `
-      <div class="page-head"><div><div class="eyebrow">Fixed Income Toolkit</div><h1 class="page-title">估值工具</h1><p class="page-sub">债券定价、到期收益率、久期与凸性；纯浏览器计算，输入不离开本机。</p></div></div>
+      <div class="page-head"><div><div class="eyebrow">Fixed Income Toolkit · 教学测算</div><h1 class="page-title">债券定价测算</h1><p class="page-sub">债券定价、到期收益率、久期与凸性；纯浏览器计算，输入不离开本机，仅供学习研究。</p></div></div>
       ${tabs}
       <div class="two-col">
         <div class="card">
@@ -1169,7 +1337,7 @@ function viewValuation(tab = 'dcf') {
       </div>`;
   }
   return `
-    <div class="page-head"><div><div class="eyebrow">Valuation Workbench</div><h1 class="page-title">估值工具</h1><p class="page-sub">输入自定义的营收、利润率、税率、折现率与股数假设，查看五年现金流估值与敏感性表。纯浏览器计算，所有结果仅供学习，不构成投资建议。</p></div></div>
+    <div class="page-head"><div><div class="eyebrow">Valuation Workbench · 教学测算</div><h1 class="page-title">DCF 估值测算</h1><p class="page-sub">输入自定义的营收、利润率、税率、折现率与股数假设，查看五年现金流测算与敏感性表。纯浏览器计算，所有结果仅供学习研究，不构成投资建议，也不是目标价或估值意见。</p></div></div>
     ${tabs}
     <div class="two-col">
       <div class="card">
@@ -1299,7 +1467,7 @@ function renderPortfolioView() {
     <div class="page-head">
       <div>
         <div class="eyebrow">Portfolio Lab · 教学演示</div>
-        <h1 class="page-title">组合实验室</h1>
+        <h1 class="page-title">组合测算</h1>
         <p class="page-sub">用 51invest 宏观快照中的日频价格序列，调整一个 4 资产教学组合的权重，观察历史年化收益、波动率、最大回撤、夏普比率与相关性。价格指数与汇率并非直接可投资标的，历史结果不代表未来。</p>
       </div>
       <div class="page-head-right"><span class="pill pill-data">样本 ${esc(pd.dates[0] || '')} → ${esc(pd.dates.at(-1) || '')}</span></div>
@@ -1453,6 +1621,10 @@ function syncExploreUrl() {
   params.set('type', state.explore.chartType || 'area');
   if (Array.isArray(state.explore.selectedSeries) && state.explore.selectedSeries.length) params.set('series', state.explore.selectedSeries.join(','));
   try { history.replaceState(null, '', `#/explore?${params.toString()}`); } catch {}
+  state.prefs.exploreRange = state.explore.range || 'ALL';
+  state.prefs.explorePalette = state.explore.palette || 'vivid';
+  state.prefs.exploreType = state.explore.chartType || 'area';
+  savePrefs();
 }
 function exploreCsv() {
   const ind = state.macro.indicators.find((i) => i.id === state.explore.datasetId) || state.macro.indicators[0];
@@ -1490,7 +1662,7 @@ function viewExplore() {
         <h1 class="page-title">数据画板</h1>
         <p class="page-sub">选数据集、系列、区间、图型和配色，马上生成一张可读的图；还可以复制分享链接或导出 CSV。所有计算都在浏览器本地完成，数据来自观象台合并快照；不构成投资建议。</p>
       </div>
-      <div class="page-head-right"><span class="pill pill-data">${inds.length} 个数据集</span></div>
+      <div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span><span class="pill pill-data">${inds.length} 个数据集</span></div>
     </div>
     <div class="explore-presets" id="explorePresets">${EXPLORE_PRESETS.map((preset) => `<button type="button" class="chip" data-epreset="${preset.key}">${preset.label}</button>`).join('')}</div>
     <div class="explore-layout">
@@ -1507,7 +1679,7 @@ function viewExplore() {
         <div class="explore-tools"><button type="button" class="btn btn-sm" id="exploreShare">复制分享链接</button><button type="button" class="btn btn-sm" id="exploreExportCsv">导出 CSV</button></div>
       </div>
       <div class="card explore-stage">
-        <div class="card-title"><span id="exploreTitle">${esc(current.titleZh)}</span><span class="tag muted">${esc(groupLabel(current.group))} · ${esc(current.frequency || '')}</span></div>
+        <div class="card-title"><span id="exploreTitle">${esc(current.titleZh)}</span><span class="tag muted">${esc(groupLabel(current.group))} · ${esc(current.frequency || '')}</span><span class="asof-badge" id="exploreAsof"></span></div>
         <div id="exploreChart"></div>
         <div id="exploreMeta" class="explore-meta"></div>
       </div>
@@ -1552,10 +1724,12 @@ function renderExploreChart() {
     <p class="explore-note">${esc(ind.shortZh || '')}</p>
     <p class="explore-note"><strong>口径：</strong>${esc(ind.methodZh || '')}</p>
     <p class="explore-note"><strong>边界：</strong>${esc((ind.limitsZh || [])[0] || '')}</p>
-    <div class="explore-actions"><button type="button" class="btn btn-sm" id="exploreOpenDetail">查看完整指标页 →</button><a class="btn btn-sm" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">原始来源 ↗</a></div>`;
+    <div class="explore-actions"><button type="button" class="btn btn-sm" id="exploreOpenDetail">查看完整指标页 →</button><a class="btn btn-sm" href="#/i/${esc(encodeURIComponent(ind.id))}">整页打开 ↗</a><a class="btn btn-sm" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">原始来源 ↗</a></div>`;
   $('#exploreOpenDetail')?.addEventListener('click', () => openIndicator(ind.id));
   const title = $('#exploreTitle');
   if (title) title.textContent = ind.titleZh;
+  const asof = $('#exploreAsof');
+  if (asof) asof.textContent = L(`快照 ${state.macro.snapshotId} · 最新 ${st.latest?.[0] || '—'}`, `Snapshot ${state.macro.snapshotId} · latest ${st.latest?.[0] || '—'}`);
 }
 function rerenderExplore() {
   const view = $('#view');
@@ -1566,9 +1740,7 @@ function rerenderExplore() {
 }
 async function setExploreDataset(id) {
   state.explore.datasetId = id;
-  state.explore.range = 'ALL';
   state.explore.selectedSeries = null;
-  syncExploreUrl();
   await ensureIndicator(id).catch(() => {});
   rerenderExplore();
 }
@@ -1641,6 +1813,32 @@ function syncSourcesUrl(){
   if(state.sourceQuery.trim())p.set('q',state.sourceQuery.trim());
   updateHashQuery('/sources',p);
 }
+function freshnessCardHTML() {
+  const f = state.macro?.freshness;
+  if (!f) return '';
+  const en = uiLang() === 'en';
+  const n = (v) => Number(v).toLocaleString('en-US');
+  const retrieved = String(f.retrievedAt || state.macro.retrievedAt || '').slice(0, 10) || '—';
+  const freqMap = { daily: ['日度', 'daily'], weekly: ['周度', 'weekly'], monthly: ['月度', 'monthly'], quarterly: ['季度', 'quarterly'], annual: ['年度', 'annual'] };
+  const freqs = (f.frequencies || []).map((x) => `${(freqMap[x.key] || [x.key, x.key])[en ? 1 : 0]} ${n(x.count)}`).join(' · ');
+  const snaps = (f.snapshots || []).map((s) => L(`${s.date}（本期更新 ${s.updated} / 累计 ${n(s.total)}）`, `${s.date} (updated ${s.updated} / total ${n(s.total)})`)).join(' → ');
+  const lo = f.latestObservation || {};
+  const indCount = f.indicatorCount ?? state.macro.indicators.length;
+  return `
+    <div class="card" id="freshnessCard">
+      <div class="card-title"><span>${esc(L('数据有多新', 'How fresh is the data'))}</span><span class="tag muted">${esc(L('快照制 · 非实时', 'Snapshot-based · not live'))}</span></div>
+      <div class="detail-meta freshness-meta">
+        <div><span>${esc(L('当前快照', 'Current snapshot'))}</span><b>${esc(String(f.snapshotId || state.macro.snapshotId))}</b></div>
+        <div><span>${esc(L('抓取时间', 'Retrieved'))}</span><b>${esc(retrieved)}</b></div>
+        <div><span>${esc(L('已清权来源', 'Cleared sources'))}</span><b>${esc(L(`${f.sourceCount ?? '—'} 源`, `${f.sourceCount ?? '—'} sources`))}</b></div>
+        <div><span>${esc(L('指标', 'Indicators'))}</span><b>${esc(L(`${n(indCount)} 项`, `${n(indCount)} items`))}</b></div>
+      </div>
+      <p class="freshness-line"><strong>${esc(L('频率分布：', 'By frequency:'))}</strong> ${esc(freqs)}</p>
+      <p class="freshness-line"><strong>${esc(L('最新观测日：', 'Latest observation:'))}</strong> ${esc(L(`最早 ${lo.min || '—'} · 中位 ${lo.median || '—'} · 最晚 ${lo.max || '—'}（不含预测年份）`, `earliest ${lo.min || '—'} · median ${lo.median || '—'} · latest ${lo.max || '—'} (projection years excluded)`))}</p>
+      <p class="freshness-line"><strong>${esc(L('快照时间线：', 'Snapshot timeline:'))}</strong> ${esc(snaps)}</p>
+      <p class="freshness-line muted">${esc(L('数据观象台以本地手动批次更新：抓取 → 原始文件存档 → 生成新快照 → 校验 → 重建静态页面；本终端不连接实时行情。', 'The Observatory updates via local manual batches: fetch → archive raw files → build a new snapshot → validate → rebuild static pages; this terminal does not connect to live quotes.'))} <a class="link-ext" href="https://charts.51invest.com/method/" target="_blank" rel="noopener">${esc(L('方法与边界 ↗', 'Method & limits ↗'))}</a> · <a class="link-ext" href="https://charts.51invest.com/ledger/" target="_blank" rel="noopener">${esc(L('来源总台账 ↗', 'Source ledger ↗'))}</a></p>
+    </div>`;
+}
 function viewSources() {
   const all = state.macro.indicators;
   const list = sourcesFiltered();
@@ -1648,15 +1846,12 @@ function viewSources() {
     const st = seriesStats(ind);
     return `<tr><td>${esc(ind.titleZh)}</td><td>${esc(groupLabel(ind.group))}</td><td>${esc(ind.frequency || '')}</td><td>${esc(ind.unitZh || '')}</td><td class="num">${esc(fmtVal(st.latest?.[1]))}</td><td class="mono">${esc(st.latest?.[0] || '')}</td><td><a class="link-ext" href="${esc(ind.sourceUrl || '#')}" target="_blank" rel="noopener">${esc(ind.sourceZh || '来源')} ↗</a></td></tr>`;
   }).join('') || '<tr><td colspan="7" class="muted" style="padding:18px">没有匹配的数据来源，换个关键词试试。</td></tr>';
+  const sub = L(`每个数字都能追溯来源、日期和口径。公开测试版只使用 51invest 数据观象台合并快照：${all.length} 项宏观、金融、人口、环境、资源与日常生活指标，不包含公司财报数据。`, `Every number traces back to its source, date and definition. This public beta uses only the merged 51invest Data Observatory snapshot: ${all.length} macro, financial, demographic, environmental, resource and everyday-life indicators; no company financials.`);
+  const notice = L('公开测试版边界：不接入实时行情、券商账户或交易；不构成任何投资建议。数据以只读静态快照发布；逐项来源与许可见上表与 51invest 公开来源总台账。', 'Public-beta boundaries: no live quotes, brokerage accounts or trading; not investment advice. Data is published as read-only static snapshots; per-item sources and licences are listed above and in the 51invest public source ledger.');
   return `
-    <div class="page-head"><div><div class="eyebrow">Data & Provenance</div><h1 class="page-title">数据与来源</h1><p class="page-sub">每个数字都能追溯来源、日期和口径。实验版只使用 51invest 数据观象台合并快照：${all.length} 项宏观、金融、人口、环境、资源与日常生活指标，不包含公司财报数据。</p></div><div class="page-head-right"><button class="btn" id="sourcesShare" type="button">复制当前视图链接</button></div></div>
-    <div class="grid grid-1">
-      <div class="card"><div class="card-title"><span>宏观与生活数据快照</span><span class="tag muted">read-only copy</span></div>
-        <div class="detail-meta" style="grid-template-columns:repeat(2,1fr);margin-top:0"><div><span>快照 ID</span><b>${esc(state.macro.snapshotId)}</b></div><div><span>抓取时间</span><b>${esc((state.macro.retrievedAt || '').slice(0, 10))}</b></div><div><span>指标数</span><b>${state.macro.indicators.length} 项</b></div><div><span>来源</span><b>51invest 观象台 · 各来源许可（见指标详情与来源台账）</b></div></div>
-        <p class="muted" style="font-size:12px;margin:10px 0 0">指标来自各原始发布机构与公开数据镜像（含 FRED、世界银行 WDI、IMF WEO、OECD、各央行与统计局等），逐项许可见下表链接与 51invest 公开来源总台账。非商业展示；原始序列版权归各自发布方。</p>
-      </div>
-    </div>
-    <div class="notice" style="margin-top:12px"><strong>实验版边界：</strong>不接入实时行情、券商账户或交易；不构成任何投资建议。本页不提供数据下载 API，仅作产品形态验证。</div>
+    <div class="page-head"><div><div class="eyebrow">Data & Provenance</div><h1 class="page-title">数据与来源</h1><p class="page-sub">${esc(sub)}</p></div><div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span><button class="btn" id="sourcesShare" type="button">复制当前视图链接</button></div></div>
+    ${freshnessCardHTML()}
+    <div class="notice" style="margin-top:12px">${esc(notice)}</div>
     <div class="section-head"><h2>宏观指标来源清单</h2><span class="muted" style="font-size:11px" id="sourcesCount">筛选 ${list.length} / 共 ${all.length} 项</span></div>
     <div class="card" style="padding:10px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><input class="input input-search" id="sourceSearch" type="search" placeholder="搜索来源、指标名称或代码…例如 IMF / OECD / 加拿大" value="${esc(state.sourceQuery)}" style="max-width:380px" /><button class="btn" id="sourceClear" type="button">清空</button></div>
     <div class="table-wrap"><table class="data"><thead><tr><th>指标</th><th>分组</th><th>频率</th><th>单位</th><th class="num">最新值</th><th>最新日期</th><th>来源</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -1673,23 +1868,38 @@ function bindSources(){
   $('#sourcesShare')?.addEventListener('click',copyCurrentLink);
 }
 function viewAbout() {
+  const f = state.macro.freshness || {};
+  const snap = state.macro.snapshotId || '';
+  const retrieved = String(state.macro.retrievedAt || f.retrievedAt || '').slice(0, 10) || '—';
+  const snapCount = (f.snapshots || []).length;
+  const count = state.macro.indicators.length;
+  const n = (v) => Number(v).toLocaleString('en-US');
+  const sub = L('观澜（Guanlan Terminal）是 51invest 的公开测试版研究终端：把宏观周期、世界切片、另类数据洞察与教学测算放进一个纯静态的网页工作台，与 9 个内容站共用同一套快照、来源台账与设计系统。', 'Guanlan Terminal is 51invest’s public-beta research desk: macro cycles, world slices, alternative-data insights and educational calculators in a purely static workbench, sharing the same snapshots, source ledger and design system as the nine 51invest sites.');
+  const items = [
+    L(`浏览 ${n(count)} 项宏观、金融、人口、环境与日常生活指标：走势图、口径、局限、来源与 CSV 导出；`, `Browse ${n(count)} macro, financial, demographic, environmental and everyday-life indicators with charts, definitions, limits, sources and CSV export;`),
+    L('数据画板、世界切片与多主题对比：最多 10 项同图叠加，筛选与显示偏好写入本机；', 'Data Studio, World Atlas and multi-topic comparison: overlay up to 10 series, with filters and display preferences stored locally;'),
+    L('奇异图室与奇趣图集：成组的主题可视化图室，以及带研究笔记的两两奇趣对照；', 'Visual Rooms and Curiosity Atlas: themed visual rooms plus paired-topic charts with structured research notes;'),
+    L('教学测算工具：DCF、债券定价与组合测算，全部在浏览器本地计算，输入不离开本机；', 'Educational calculators: DCF, bond pricing and portfolio lab, all computed locally in the browser; inputs never leave this device;'),
+    L('工作区标签、观察清单与最近查看：把常看的指标、图室与画板钉成标签，刷新后仍在；', 'Workspace tabs, watchlist and recents: pin frequently used indicators, rooms and studio views as tabs that survive reload;'),
+  ];
+  const dataLine = L(`当前快照：${snap} · 抓取 ${retrieved} · ${n(count)} 项指标 · ${f.sourceCount ?? '—'} 个已清权来源${snapCount ? ` · 合并 ${snapCount} 期快照` : ''}`, `Current snapshot: ${snap} · retrieved ${retrieved} · ${n(count)} indicators · ${f.sourceCount ?? '—'} cleared sources${snapCount ? ` · ${snapCount} merged snapshots` : ''}`);
+  const bounds = L('纯静态站点、无登录、无后端、无运行时 AI、无实时行情；所有计算在浏览器本地完成。', 'Fully static: no login, no backend, no runtime AI, no live quotes; all computation runs locally in the browser.');
+  const disclaimer = L('仅供学习与研究参考，不构成投资、法律、税务或会计建议；据此决策风险自担。', 'For learning and research only; not investment, legal, tax or accounting advice; decisions are your own.');
+  const localNote = L('观察清单、工作区标签、最近查看与显示偏好只保存在本机浏览器（localStorage），不上传、无统计脚本。', 'Watchlist, workspace tabs, recents and display preferences stay in this browser (localStorage); nothing is uploaded and there are no analytics.');
   return `
-    <div class="page-head"><div><div class="eyebrow">About this lab</div><h1 class="page-title">关于实验版</h1></div></div>
-    <div class="two-col">
-      <div class="card">
-        <div class="card-title"><span>我们在试什么</span></div>
-        <p style="font-size:13px;color:var(--secondary);margin-top:0">这是一个不接入 51invest 主站的独立原型，用来验证“网页版研究终端”的产品形态：宏观仪表盘 + 世界切片数据画板 + 估值/债券/组合教学工具，全部静态生成、无后端、无运行时 AI。</p>
-        <p style="font-size:13px;color:var(--secondary)">它可以帮助判断：用户是否需要在文章之外动手查数据、做测算；哪些模块值得进入正式站；以及官方免费宏观与生活数据（FRED/World Bank 等快照）能支撑到什么程度。</p>
-        <div class="pill-row"><span class="pill">静态站点</span><span class="pill">无登录</span><span class="pill">无实时行情</span><span class="pill">无交易</span><span class="pill">无运行时 AI</span></div>
+    <div class="page-head"><div><div class="eyebrow">About · Guanlan Terminal</div><h1 class="page-title">${esc(L('关于观澜终端', 'About Guanlan Terminal'))}</h1><p class="page-sub">${esc(sub)}</p></div><div class="page-head-right"><span class="pill pill-data">${esc(asOfText())}</span></div></div>
+    <div class="grid grid-2">
+      <div class="card"><div class="card-title"><span>${esc(L('它能做什么', 'What it does'))}</span></div>
+        <ul class="about-list">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
       </div>
-      <div class="card">
-        <div class="card-title"><span>边界与声明</span></div>
-        <ul style="font-size:12.5px;color:var(--secondary);padding-left:18px;margin:0">
-          <li style="margin-bottom:6px">所有估值计算器（DCF、债券、组合）都是基于假设的教学测算，<strong>不是投资建议、不是目标价、不是收益预测</strong>。</li>
-          <li style="margin-bottom:6px">宏观与主题数据为观象台合并快照（最新 ${state.macro.snapshotId}，含 2026-12-22、2026-12-29 与 2026-12-30 多期）；不再包含公司财报数据，所有内容只围绕宏观、日常生活与另类数据洞察。</li>
-          <li style="margin-bottom:6px">本页为 51invest 公开测试版研究终端，已纳入全站导航；数据与计算仅供学习研究，不构成投资建议。</li>
-          <li>正式版本若推进，将在 51invest 既有设计规范、法务与来源台账体系内重建，并逐项补齐数据许可与审核记录。</li>
+      <div class="card"><div class="card-title"><span>${esc(L('数据与边界', 'Data & boundaries'))}</span></div>
+        <ul class="about-list">
+          <li>${esc(dataLine)}</li>
+          <li>${esc(bounds)}</li>
+          <li>${esc(disclaimer)}</li>
+          <li>${esc(localNote)}</li>
         </ul>
+        <div class="chip-row" style="margin-top:10px"><a class="btn btn-sm" href="https://charts.51invest.com/method/" target="_blank" rel="noopener">${esc(L('方法与边界 ↗', 'Method & limits ↗'))}</a><a class="btn btn-sm" href="https://charts.51invest.com/ledger/" target="_blank" rel="noopener">${esc(L('来源总台账 ↗', 'Source ledger ↗'))}</a><a class="btn btn-sm" href="https://51invest.com/terms/" target="_blank" rel="noopener">${esc(L('条款与免责声明 ↗', 'Terms & disclaimer ↗'))}</a></div>
       </div>
     </div>`;
 }
@@ -1702,11 +1912,100 @@ function parseRoute() {
   return { path: pathPart || '/overview', params };
 }
 let routeSeq = 0;
+const ROUTE_TITLES = {
+  '/overview': ['总览', 'Overview'], '/explore': ['数据画板', 'Explore Data Studio'], '/world': ['世界切片', 'World Atlas'],
+  '/pairing': ['多主题对比', 'Multi-Topic Comparison'], '/curiosities': ['奇趣图集', 'Curiosity Atlas'], '/rooms': ['奇异图室', 'Visual Rooms'],
+  '/duel': ['国家对决卡', 'Country Duel'], '/macro': ['宏观指标', 'Macro Dashboard'], '/valuation': ['估值测算', 'Valuation Lab'],
+  '/portfolio': ['组合测算', 'Portfolio Lab'], '/sources': ['数据与来源', 'Data & Sources'], '/about': ['关于终端', 'About Terminal']
+};
+const TERMINAL_BASE_TITLE = { zh: '观澜终端 · 51invest Terminal（公开测试版）', en: 'Guanlan Terminal · 51invest Research Desk (Public Beta)' };
+function terminalBaseTitle() { return TERMINAL_BASE_TITLE[uiLang()]; }
+function setDocTitle(label) { document.title = label ? `${label} · ${terminalBaseTitle()}` : terminalBaseTitle(); }
+function normalizeHash(h) {
+  let x = String(h || '').trim();
+  if (!x) return '#/overview';
+  if (!x.startsWith('#')) x = '#' + x;
+  return x;
+}
+function currentRouteHash() {
+  const h = location.hash;
+  return (!h || h === '#') ? '#/overview' : h;
+}
+function viewTitleForHash(hash) {
+  const raw = String(hash || '').replace(/^#/, '') || '/overview';
+  const [pathPart, queryPart = ''] = raw.split('?');
+  const params = new URLSearchParams(queryPart);
+  const en = uiLang() === 'en';
+  const indM = pathPart.match(/^\/(?:i|indicator)\/(.+)$/);
+  if (indM) {
+    const id = decodeURIComponent(indM[1]);
+    const ind = state.macro?.indicators?.[state.byId?.get(id)];
+    return { label: ind ? ((en && ind.titleEn) ? ind.titleEn : ind.titleZh) : id, sub: L('指标', 'Indicator') };
+  }
+  if (pathPart === '/explore') {
+    const id = params.get('dataset') || state.explore.datasetId;
+    const ind = state.macro?.indicators?.[state.byId?.get(id)];
+    return { label: ind ? ((en && ind.titleEn) ? ind.titleEn : ind.titleZh) : L('数据画板', 'Data Studio'), sub: L('画板', 'Studio') };
+  }
+  if (pathPart.startsWith('/room/')) {
+    const slug = decodeURIComponent(pathPart.slice('/room/'.length));
+    const room = (state.rooms?.rooms || []).find((r) => r.slug === slug);
+    return { label: room ? room.titleZh : slug, sub: L('图室', 'Room') };
+  }
+  const t = ROUTE_TITLES[pathPart];
+  return t ? { label: t[en ? 1 : 0], sub: L('页面', 'Page') } : { label: L('观澜终端', 'Guanlan Terminal'), sub: '' };
+}
+function renderTabs() {
+  const box = $('#wsTabs'); const hint = $('#wsHint');
+  if (!box) return;
+  const cur = currentRouteHash();
+  if (!state.tabs.length) { box.innerHTML = ''; if (hint) hint.hidden = false; return; }
+  if (hint) hint.hidden = true;
+  box.innerHTML = state.tabs.map((t) => {
+    const active = t.hash === cur;
+    return `<span class="term-tab${active ? ' active' : ''}">
+      <button type="button" class="term-tab-open" role="tab" aria-selected="${active ? 'true' : 'false'}" data-tab-open="${esc(t.id)}" title="${esc(t.hash)}"><span class="term-tab-label">${esc(t.label)}</span><span class="term-tab-sub">${esc(t.sub || '')}</span></button>
+      <button type="button" class="term-tab-close" data-tab-close="${esc(t.id)}" aria-label="${esc(L('关闭标签', 'Close tab'))}" title="${esc(L('关闭标签', 'Close tab'))}">×</button>
+    </span>`;
+  }).join('');
+  const activeEl = box.querySelector('.term-tab.active');
+  if (activeEl) {
+    const left = activeEl.offsetLeft - box.clientWidth / 2 + activeEl.clientWidth / 2;
+    box.scrollLeft = Math.max(0, left);
+  }
+}
+function pinCurrentView() {
+  const hash = currentRouteHash();
+  if (state.tabs.some((t) => t.hash === hash)) { toast(L('已在标签中', 'Already pinned')); renderTabs(); return; }
+  if (state.tabs.length >= MAX_TABS) { toast(L(`最多固定 ${MAX_TABS} 个标签，请先关掉一个`, `Up to ${MAX_TABS} tabs — close one first`)); return; }
+  const info = viewTitleForHash(hash);
+  state.tabs.push({ id: 't' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), hash, label: info.label, sub: info.sub || '', createdAt: Date.now() });
+  saveTabs(); renderTabs(); toast(L('已固定为标签', 'Pinned as a tab'));
+}
+function closeTab(id) {
+  const idx = state.tabs.findIndex((t) => t.id === id);
+  if (idx < 0) return;
+  const wasActive = state.tabs[idx].hash === currentRouteHash();
+  state.tabs.splice(idx, 1);
+  saveTabs(); renderTabs();
+  if (wasActive && state.tabs.length) {
+    const next = state.tabs[Math.min(idx, state.tabs.length - 1)];
+    goHash(next.hash);
+  }
+}
+function handleTabClick(ev) {
+  const close = ev.target.closest('[data-tab-close]');
+  if (close) { ev.stopPropagation(); closeTab(close.dataset.tabClose); return; }
+  const open = ev.target.closest('[data-tab-open]');
+  if (open) { const t = state.tabs.find((x) => x.id === open.dataset.tabOpen); if (t) goHash(t.hash); }
+}
 async function renderRoute() {
   if (!state.macro) return;
   const { path, params } = parseRoute();
   const seq = ++routeSeq;
   const view = $('#view');
+  const indMatch = path.match(/^\/(?:i|indicator)\/(.+)$/);
+  const indicatorId = indMatch ? decodeURIComponent(indMatch[1]) : null;
   if (path === '/explore') {
     const ds = params.get('dataset');
     if (ds) { state.explore.datasetId = ds; state.explore.selectedSeries = null; }
@@ -1737,6 +2036,10 @@ async function renderRoute() {
   if (path === '/rooms') state.roomQuery = params.get('q') || '';
   try {
     if (path === '/explore') await ensureIndicator(state.explore.datasetId || 'life-expectancy');
+    else if (indicatorId) {
+      const ok = await ensureIndicator(indicatorId);
+      if (!ok) { toast(L('未找到指标：' + indicatorId, 'Indicator not found: ' + indicatorId)); location.hash = '#/overview'; return; }
+    }
     else if (path === '/pairing') await ensureIdsLoaded(state.compareIds);
     else if (path === '/curiosities') { await ensureCuriosityIndex(); }
     else if (path === '/rooms' || path.startsWith('/room/') || path === '/duel') await ensureRooms();
@@ -1749,25 +2052,55 @@ async function renderRoute() {
   if (seq !== routeSeq) return;
   let html = '', after = null;
   let navKey = path.split('/')[1] || 'overview';
+  const roomSlug = path.startsWith('/room/') ? decodeURIComponent(path.slice('/room/'.length)) : null;
   if (path === '/overview') { html = viewOverview(); after = bindOverview; }
   else if (path === '/explore') { html = viewExplore(); after = bindExplore; navKey = 'explore'; }
   else if (path === '/world') { html = viewWorld(); after = bindWorld; navKey = 'world'; }
   else if (path === '/pairing') { html = viewPairing(); after = bindPairing; navKey = 'pairing'; }
   else if (path === '/curiosities') { html = viewCuriosities(); after = bindCuriosities; navKey = 'curiosities'; }
   else if (path === '/rooms') { html = viewRooms(); after = bindRooms; navKey = 'rooms'; }
-  else if (path.startsWith('/room/')) { html = viewRoom(decodeURIComponent(path.slice('/room/'.length))); navKey = 'rooms'; }
+  else if (roomSlug !== null) { html = viewRoom(roomSlug); navKey = 'rooms'; }
   else if (path === '/duel') { html = viewDuel(); navKey = 'rooms'; }
   else if (path === '/macro') { html = viewMacro(); after = bindMacro; navKey = 'macro'; }
   else if (path === '/valuation') { const tab = params.get('tab') === 'bond' ? 'bond' : 'dcf'; html = viewValuation(tab); after = () => bindValuation(tab); navKey = 'valuation'; }
   else if (path === '/portfolio') { html = renderPortfolioView(); after = bindPortfolio; navKey = 'portfolio'; }
   else if (path === '/sources') { html = viewSources(); after = bindSources; navKey = 'sources'; }
   else if (path === '/about') { html = viewAbout(); navKey = 'about'; }
+  else if (indicatorId) {
+    const ind = state.macro.indicators[state.byId.get(indicatorId)];
+    if (!ind) { location.hash = '#/overview'; return; }
+    html = indicatorPageHTML(ind);
+    after = () => bindIndicatorDetail(view, ind);
+    navKey = 'macro';
+  }
   else { location.hash = '#/overview'; return; }
   view.innerHTML = html;
   $$('#mainNav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === navKey));
   bindGlobalOpeners(view);
   if (after) after();
   renderWatch();
+  if (indicatorId && state.byId.has(indicatorId)) {
+    const ind = state.macro.indicators[state.byId.get(indicatorId)];
+    recordRecent('indicator', ind.id, ind.titleZh, `#/i/${encodeURIComponent(ind.id)}`);
+  }
+  if (roomSlug !== null) {
+    const room = (state.rooms?.rooms || []).find((r) => r.slug === roomSlug);
+    if (room) recordRecent('room', room.slug, room.titleZh, `#/room/${encodeURIComponent(room.slug)}`);
+  }
+  renderTabs();
+  const en = uiLang() === 'en';
+  let docLabel = '';
+  if (indicatorId) {
+    const ind = state.macro.indicators[state.byId.get(indicatorId)];
+    if (ind) docLabel = (en && ind.titleEn) ? ind.titleEn : ind.titleZh;
+  } else if (path === '/explore') {
+    const ind = state.macro.indicators.find((i) => i.id === state.explore.datasetId);
+    docLabel = ind ? ((en && ind.titleEn) ? ind.titleEn : ind.titleZh) : ROUTE_TITLES['/explore'][en ? 1 : 0];
+  } else if (roomSlug !== null) {
+    const room = (state.rooms?.rooms || []).find((r) => r.slug === roomSlug);
+    docLabel = room ? room.titleZh : '';
+  } else if (ROUTE_TITLES[path]) docLabel = ROUTE_TITLES[path][en ? 1 : 0];
+  setDocTitle(docLabel);
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 function bindGlobalOpeners(root = document) {
@@ -1808,20 +2141,27 @@ const COMMAND_EXAMPLES = [
   { label: '/compare 通胀', sub: '多主题对比并搜索“通胀”' },
   { label: '/source imf', sub: '数据与来源中筛选 IMF' },
   { label: '/dataset imf-weo-inflation', sub: '数据画板打开 IMF WEO 通胀' },
+  { label: '/i us-10y', sub: '打开指标整页（可分享 / 导出 CSV）' },
+  { label: '/pin', sub: '把当前视图固定为工作区标签' },
+  { label: '/reset prefs', sub: '清除本机显示偏好，回到默认' },
   { label: '/curiosities', sub: '打开奇趣图集' },
   { label: '/help', sub: '查看快捷键与命令说明' }
 ];
 function buildPaletteIndex() {
   const items = [];
-  for (const ind of state.macro.indicators) items.push({ kind: '指标', label: ind.titleZh, sub: `${ind.frequency || ''} · ${ind.unitZh || ''}`, action: () => { closeModals(); openIndicator(ind.id); } });
-  items.push({ kind: '工具', label: '数据画板', sub: '交互选数据出图', action: () => { closeModals(); location.hash = '#/explore'; } });
-  items.push({ kind: '工具', label: 'DCF 估值计算器', sub: '估值', action: () => { closeModals(); location.hash = '#/valuation'; } });
-  items.push({ kind: '工具', label: '债券计算器', sub: '固定收益', action: () => { closeModals(); location.hash = '#/valuation?tab=bond'; } });
-  items.push({ kind: '工具', label: '组合风险实验室', sub: 'Portfolio', action: () => { closeModals(); location.hash = '#/portfolio'; } });
-  items.push({ kind: '工具', label: '奇异图室', sub: `${state.rooms?.rooms?.length || '36'} 个主题图室`, action: () => { closeModals(); location.hash = '#/rooms'; } });
-  items.push({ kind: '工具', label: '国家对决卡', sub: '国家平行对照', action: () => { closeModals(); location.hash = '#/duel'; } });
-  items.push({ kind: '工具', label: '奇趣图集', sub: `${state.curiosityIndex?.count || '357'} 组对照`, action: () => { closeModals(); location.hash = '#/curiosities'; } });
-  items.push({ kind: '页面', label: '数据与来源', sub: 'Provenance', action: () => { closeModals(); location.hash = '#/sources'; } });
+  const kindInd = L('指标', 'Indicator');
+  for (const ind of state.macro.indicators) items.push({ kind: kindInd, label: ind.titleZh, sub: `${ind.frequency || ''} · ${ind.unitZh || ''}`, keys: `${ind.id} ${ind.sourceZh || ''}`, action: () => { closeModals(); openIndicator(ind.id); } });
+  const kTool = L('工具', 'Tool'); const kPage = L('页面', 'Page');
+  items.push({ kind: kTool, label: '数据画板', sub: '交互选数据出图', keys: 'explore dataset studio', action: () => { closeModals(); location.hash = '#/explore'; } });
+  items.push({ kind: kTool, label: 'DCF 估值计算器', sub: '估值', keys: 'dcf valuation', action: () => { closeModals(); location.hash = '#/valuation'; } });
+  items.push({ kind: kTool, label: '债券计算器', sub: '固定收益', keys: 'bond', action: () => { closeModals(); location.hash = '#/valuation?tab=bond'; } });
+  items.push({ kind: kTool, label: '组合风险实验室', sub: 'Portfolio', keys: 'portfolio', action: () => { closeModals(); location.hash = '#/portfolio'; } });
+  items.push({ kind: kTool, label: '奇异图室', sub: `${state.rooms?.rooms?.length || '36'} 个主题图室`, keys: 'rooms', action: () => { closeModals(); location.hash = '#/rooms'; } });
+  items.push({ kind: kTool, label: '国家对决卡', sub: '国家平行对照', keys: 'duel country', action: () => { closeModals(); location.hash = '#/duel'; } });
+  items.push({ kind: kTool, label: '奇趣图集', sub: `${state.curiosityIndex?.count || '357'} 组对照`, keys: 'curiosities atlas', action: () => { closeModals(); location.hash = '#/curiosities'; } });
+  items.push({ kind: kTool, label: L('固定当前视图为标签', 'Pin current view as a tab'), sub: L('工作区', 'Workspace'), keys: 'pin tab 固定 标签', action: () => { closeModals(); pinCurrentView(); } });
+  items.push({ kind: kPage, label: '数据与来源', sub: 'Provenance', keys: 'sources freshness 来源 新鲜度', action: () => { closeModals(); location.hash = '#/sources'; } });
+  items.push({ kind: kPage, label: '关于终端', sub: 'About', keys: 'about', action: () => { closeModals(); location.hash = '#/about'; } });
   return items;
 }
 function runCommand(raw) {
@@ -1858,6 +2198,26 @@ function runCommand(raw) {
     return;
   }
   if (name === 'curiosities') { closeModals(); state.curiosityQuery = arg; state.curiosityLimit = 24; state.curiosityGrade = 'all'; goHash('#/curiosities' + (arg ? '?q=' + encodeURIComponent(arg) : '')); return; }
+  if (name === 'pin') { closeModals(); pinCurrentView(); return; }
+  if (name === 'i' || name === 'indicator') {
+    closeModals();
+    if (!arg) { toast(L('用法：/i <指标 id>', 'Usage: /i <indicator id>')); return; }
+    if (!state.byId.has(arg)) { toast(L('未找到指标：' + arg, 'Indicator not found: ' + arg)); return; }
+    goHash('#/i/' + encodeURIComponent(arg));
+    return;
+  }
+  if (name === 'reset' && (arg === 'prefs' || arg === '')) {
+    try { localStorage.removeItem(PREF_KEY); } catch {}
+    state.prefs = defaultPrefs();
+    state.explore.range = 'ALL'; state.explore.palette = 'vivid'; state.explore.chartType = 'area'; state.explore.selectedSeries = null;
+    state.compareIds = DEFAULT_COMPARE_IDS.slice(); state.compareCat = 'all'; state.compareQuery = '';
+    state.worldGroup = 'all'; state.worldFreq = 'all'; state.worldTheme = 'all'; state.worldQuery = ''; state.worldLimit = 48;
+    state.curiosityGrade = 'all'; state.curiosityQuery = ''; state.curiosityLimit = 24;
+    closeModals();
+    toast(L('已恢复默认显示偏好', 'Display preferences reset'));
+    if (location.hash === '#/overview' || location.hash === '') renderRoute(); else goHash('#/overview');
+    return;
+  }
   closeModals();
   toast('未知命令 /' + name + '，输入 /help 查看可用命令');
 }
@@ -1890,10 +2250,21 @@ function renderPalette(q) {
     $$('.palette-item', box).forEach((el) => el.addEventListener('click', () => runCommand(results[Number(el.dataset.ci)].label)));
     return;
   }
-  const results = state.paletteItems.filter((it) => !ql || `${it.label} ${it.sub} ${it.kind}`.toLowerCase().includes(ql)).slice(0, 40);
+  let results;
+  if (!ql) {
+    const kindInd = L('指标', 'Indicator');
+    const recents = (state.recent || []).map((r) => ({ kind: L('最近', 'Recent'), label: r.label, sub: r.type === 'room' ? L('图室', 'Room') : kindInd, action: () => { closeModals(); goHash(r.hash); } }));
+    const tools = state.paletteItems.filter((it) => it.kind !== kindInd);
+    results = [...recents, ...tools];
+  } else {
+    results = state.paletteItems.filter((it) => `${it.label} ${it.sub} ${it.kind} ${it.keys || ''}`.toLowerCase().includes(ql)).slice(0, 40);
+  }
   state.paletteResults = results;
   state.paletteIndex = Math.max(0, Math.min(state.paletteIndex, results.length - 1));
-  box.innerHTML = results.length ? results.map((it, i) => `<div class="palette-item ${i === state.paletteIndex ? 'active' : ''}" data-pi="${i}"><span>${esc(it.label)}</span><span class="kind">${esc(it.kind)} · ${esc(it.sub)}</span></div>`).join('') : '<div class="palette-empty">没有匹配项</div>';
+  const hint = L('输入关键词搜索指标（名称、代码、来源）；空搜索时显示最近查看与工具。', 'Type to search indicators (name, code, source); empty search shows recent views and tools.');
+  box.innerHTML = results.length
+    ? results.map((it, i) => `<div class="palette-item ${i === state.paletteIndex ? 'active' : ''}" data-pi="${i}"><span>${esc(it.label)}</span><span class="kind">${esc(it.kind)} · ${esc(it.sub)}</span></div>`).join('') + `<div class="command-hint">${esc(hint)}</div>`
+    : '<div class="palette-empty">没有匹配项</div>';
   $$('.palette-item', box).forEach((el) => el.addEventListener('click', () => results[Number(el.dataset.pi)].action()));
 }
 function initPalette() {
@@ -1941,6 +2312,8 @@ function initGlobalEvents() {
   });
   $$('.modal-backdrop').forEach((bd) => bd.addEventListener('click', (ev) => { if (ev.target === bd) closeModals(); }));
   $$('[data-close-modal]').forEach((b) => b.addEventListener('click', closeModals));
+  $('#pinCurrent')?.addEventListener('click', () => { pinCurrentView(); });
+  $('#wsTabs')?.addEventListener('click', handleTabClick);
   // click on the top-level view: open indicator / star handlers are bound in renderRoute; watchlist indicator buttons handled in renderWatch
 }
 
@@ -1949,7 +2322,10 @@ async function boot() {
     const cat = await fetch(`data/catalog.json?v=${DATA_VER}`).then((r) => { if (!r.ok) throw new Error(`catalog ${r.status}`); return r.json(); });
     hydrateCatalog(cat);
     const pill = $('#snapshotPill');
-    if (pill) { pill.textContent = `快照 ${cat.snapshotId} · ${cat.count} 项指标`; }
+    if (pill) {
+      pill.textContent = L(`快照 ${cat.snapshotId} · 非实时 · ${Number(cat.count).toLocaleString('en-US')} 项指标`, `Snapshot ${cat.snapshotId} · not live · ${Number(cat.count).toLocaleString('en-US')} indicators`);
+      pill.title = L(`数据快照 ${cat.snapshotId}，非实时行情；点击查看数据有多新`, `Data snapshot ${cat.snapshotId}, not live quotes; click for freshness details`);
+    }
     initTheme();
     initGlobalEvents();
     initPalette();
@@ -1963,8 +2339,8 @@ async function boot() {
 }
 /* ---------- R94D: English interface (zh default, EN toggle persisted locally) ---------- */
 const EN_TEXT = {
-  '终端': 'Terminal', '首页': 'Home', '图表': 'Charts', 'AI 工具': 'AI Tools', '经济学': 'Economics', '金融': 'Finance',
-  '投资': 'Invest', '历史': 'History', '课程': 'Curriculum', '导航': 'Nav', '全站导航': 'Site navigation',
+  '终端': 'Terminal', '首页': 'Home', '图表': 'Charts', 'AI 工具': 'AI Tools', '经济学': 'Economics', '货币与市场': 'Money & Markets',
+  '投资研究': 'Investing Research', '历史': 'History', '课程': 'Curriculum', '导航': 'Nav', '全站导航': 'Site navigation',
   '51invest 终端': '51invest Terminal', '关于终端': 'About Terminal', '打开命令栏（/）': 'Open command bar (/)',
   '观澜': 'Guanlan', '观澜终端': 'Guanlan Terminal', '观澜终端 · 51invest': 'Guanlan Terminal · 51invest',
   '观澜终端 · 公开测试版': 'Guanlan Terminal · Public beta',
@@ -1972,21 +2348,27 @@ const EN_TEXT = {
   '51invest 终端 · 公开测试版': '51invest Terminal · Public beta',
   '数据来自 51invest 数据观象台快照；仅供学习研究，不构成投资建议。': 'Data from the 51invest Economic Data Observatory snapshot; for learning and research only, not investment advice.',
   '巫妖投资 51Invest': '51Invest', '巫妖投资 51invest.com': '51invest.com',
-  '免费学习资料站；每篇标出来源与口径，内容为 AI-only 复核，不冒充人工签字或同行评议；仅供学习参考。': 'A free learning resource; sources and definitions are stated and content is AI-only reviewed, never human sign-off; for learning only.',
+  '免费学习资料站；每篇标出来源与口径，仅用于学习研究，不构成投资建议；内容可能存在错误，请核对原始来源。': 'A free learning resource; sources and definitions are stated; for learning and research only, not investment advice. Content may contain errors — verify original sources.',
+  '免费学习资料，非金融机构；不提供金融产品，不构成专业建议；风险自担。': 'Free learning resource; not a financial institution; no financial products or advice; use at your own risk.',
   '仅供学习研究参考，不构成投资、法律、税务或会计建议；据此决策风险自担。': 'For learning and research only; not investment, legal, tax or accounting advice; decisions are your own.',
   '除另有标注外，内容 CC BY 4.0（可免费商用）· 代码 MIT': 'Unless otherwise noted: content CC BY 4.0 (free commercial use) · code MIT',
-  '仅供学习研究，不构成投资、法律、税务或会计建议；AI-only 复核，无人工签字；据此决策风险自担。': 'Learning and research only; not investment, legal, tax or accounting advice; AI-only reviewed, no human sign-off; decisions are your own.',
-  '全站': 'Sites', '经济学与金融知识': 'Economics & finance knowledge', '探索': 'Explore', '内容地图': 'Contents',
+  '仅供学习研究，不构成投资、法律、税务或会计建议；据此决策风险自担。': 'For learning and research only; not investment, legal, tax or accounting advice; decisions are your own.',
+  '全站': 'Sites', '经济、市场与历史知识': 'Economics, markets & history', '经济学与金融知识': 'Economics & finance knowledge', '探索': 'Explore', '内容地图': 'Contents',
   '主题': 'Topics', '术语': 'Glossary', '搜索': 'Search', '来源台账': 'Sources', '图片来源': 'Image credits',
   '信任与法务': 'Trust & legal', '关于': 'About', '方法': 'Method', '更正': 'Corrections', '隐私': 'Privacy',
   '条款与免责声明': 'Terms & disclaimer', '隐私政策': 'Privacy', '数据来源台账': 'Source ledger',
   '本站全部内容仅供学习与研究参考，不构成投资、法律、税务或会计建议；据此作出的任何决定及后果由使用者自行承担。': 'All content is for learning and research only and is not investment, legal, tax or accounting advice; any decision and consequence is the reader’s own.',
   '总览': 'Overview', '数据画板': 'Explore', '世界切片': 'World Atlas', '多主题对比': 'Multi-Topic Comparison',
-  '奇异图室': 'Visual Rooms', '奇趣图集': 'Curiosity Atlas', '宏观指标': 'Macro Dashboard', '估值工具': 'Valuation Lab',
-  '组合实验室': 'Portfolio Lab', '数据来源': 'Data & Sources', '关于实验版': 'About this lab',
+  '奇异图室': 'Visual Rooms', '奇趣图集': 'Curiosity Atlas', '宏观指标': 'Macro Dashboard', '估值测算': 'Valuation Lab',
+  '组合测算': 'Portfolio Lab', '债券定价测算': 'Bond Pricing Lab', 'DCF 估值测算': 'DCF Valuation Lab', '数据来源': 'Data & Sources', '关于实验版': 'About this lab',
   '观察清单': 'Watchlist', '本地': 'local', '独立实验站，不接入 51invest 主站，不构成投资建议。': 'Independent lab, separate from the 51invest main site. Not investment advice.',
   '搜索指标、工具…': 'Search indicators, tools…', '命令': 'Commands', '实验版 · 公开测试': 'Lab · Public Beta',
   '数据加载中…': 'Loading data…', '正在加载终端数据…': 'Loading terminal data…',
+  '工作区': 'Workspace', '工作区标签': 'Workspace tabs', '固定': 'Pin', '关闭标签': 'Close tab',
+  '固定当前视图为标签': 'Pin current view as a tab', '把当前视图固定到工作区标签（/pin）': 'Pin the current view as a workspace tab (/pin)',
+  '数据快照，非实时行情；点击查看数据有多新': 'Data snapshot, not live quotes; click for freshness details',
+  '点「＋ 固定」把当前视图钉成标签，最多 8 个，刷新后仍在': 'Click “＋ Pin” to pin the current view as a tab — up to 8, kept after reload',
+  '到工作区标签（最多 8 个）': 'to a workspace tab (up to 8)', '清除本机显示偏好，回到默认视图': 'Clear local display preferences and return to defaults',
   '主站导航': 'Main navigation', '关闭': 'Close', '搜索指标或工具': 'Search indicators or tools',
   '51invest Terminal · 研究终端（公开测试版）': '51invest Terminal · Research Terminal (Public Beta)',
   '键盘快捷键与命令栏': 'Keyboard shortcuts & command bar',

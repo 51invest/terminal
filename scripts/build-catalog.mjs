@@ -90,15 +90,56 @@ const rows = macro.indicators.map((ind) => {
 });
 
 const catalog = {
-  schema: 'terminal-catalog/v3',
+  schema: 'terminal-catalog/v4',
   generatedAt: new Date().toISOString(),
   snapshotId: macro.snapshotId,
   retrievedAt: macro.retrievedAt || '',
   count: rows.length,
+  freshness: buildFreshness(),
   files,
   sources: sourceList,
   rows
 };
+
+function buildFreshness() {
+  if (macro.freshness) {
+    const f = macro.freshness;
+    return {
+      ...f,
+      sourceCount: f.sourceCount || macro.sourceCount || sourceList.length,
+      indicatorCount: f.indicatorCount || macro.indicators.length,
+      snapshots: (f.snapshots || []).map((s) => ({ date: s.date, snapshotId: s.snapshotId || s.date, retrievedAt: s.retrievedAt || null, updated: s.updated ?? s.count ?? 0, added: s.added ?? null, total: s.total ?? null }))
+    };
+  }
+  const cap = String(macro.snapshotId || '');
+  const dateRe = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+  const latestDateOf = (ind) => {
+    let best = null;
+    for (const s of ind.series || []) {
+      const pts = s.points || [];
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const d = String(pts[i]?.[0] ?? '');
+        if (dateRe.test(d) && (!cap || d <= cap)) { if (!best || d > best) best = d; break; }
+      }
+    }
+    return best;
+  };
+  const latest = macro.indicators.map(latestDateOf).filter(Boolean).sort();
+  const freqCounts = {};
+  for (const ind of macro.indicators) { const k = ind.frequency || 'unknown'; freqCounts[k] = (freqCounts[k] || 0) + 1; }
+  const freqOrder = ['daily', 'weekly', 'monthly', 'quarterly', 'annual'];
+  const freqKeys = [...freqOrder, ...Object.keys(freqCounts).filter((k) => !freqOrder.includes(k))];
+  const timeline = (macro.snapshots || []).map((s) => ({ date: s.date, snapshotId: s.snapshotId || s.date, retrievedAt: s.retrievedAt || null, updated: s.count || 0, added: s.added ?? null, total: s.total ?? null }));
+  return {
+    snapshotId: macro.snapshotId,
+    retrievedAt: macro.retrievedAt || null,
+    sourceCount: macro.sourceCount || sourceList.length,
+    indicatorCount: macro.indicators.length,
+    frequencies: freqKeys.filter((k) => freqCounts[k]).map((k) => ({ key: k, count: freqCounts[k] })),
+    latestObservation: { min: latest[0] || null, median: latest[Math.floor((latest.length - 1) / 2)] || null, max: latest[latest.length - 1] || null },
+    snapshots: timeline
+  };
+}
 const catText = JSON.stringify(catalog);
 fs.writeFileSync(path.join(DIR, 'data', 'catalog.json'), catText, 'utf8');
 const manifest = {

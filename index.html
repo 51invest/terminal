@@ -8,7 +8,7 @@
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=20261231f" />
+  <link rel="stylesheet" href="styles.css?v=20270101c" />
 </head>
 <body>
   <div class="term-top">
@@ -27,8 +27,8 @@
         <a href="https://ai.51invest.com/">AI 工具</a>
         <a class="active" href="https://terminal.51invest.com/" aria-current="page">终端<span class="term-beta">beta</span></a>
         <a href="https://economics.51invest.com/">经济学</a>
-        <a href="https://finance.51invest.com/">金融</a>
-        <a href="https://invest.51invest.com/">投资</a>
+        <a href="https://finance.51invest.com/">货币与市场</a>
+        <a href="https://invest.51invest.com/">投资研究</a>
         <a href="https://history.51invest.com/">历史</a>
         <a href="https://curriculum.51invest.com/">课程</a>
         <a href="https://nav.51invest.com/">导航</a>
@@ -52,9 +52,17 @@
       <span class="cmd-mark">/</span><span class="cmd-label">命令</span><kbd>?</kbd>
     </button>
     <div class="topbar-right">
-      <span class="pill pill-data" id="snapshotPill">数据加载中…</span>
+      <button class="term-pinbtn" id="pinCurrent" type="button" aria-label="固定当前视图为标签" title="把当前视图固定到工作区标签（/pin）"><span aria-hidden="true">＋</span><span class="term-pinbtn-text">固定</span></button>
+      <a class="pill pill-data" id="snapshotPill" href="#/sources" title="数据快照，非实时行情；点击查看数据有多新">数据加载中…</a>
     </div>
   </header>
+  <div class="term-wsbar" id="wsBar">
+    <div class="term-wsbar-inner">
+      <span class="term-wsbar-label" aria-hidden="true">工作区</span>
+      <div class="term-tabs" id="wsTabs" role="tablist" aria-label="工作区标签"></div>
+      <span class="term-wsbar-hint" id="wsHint">点「＋ 固定」把当前视图钉成标签，最多 8 个，刷新后仍在</span>
+    </div>
+  </div>
   </div>
 
   <div class="app-shell">
@@ -67,8 +75,8 @@
         <a href="#/rooms" data-nav="rooms"><span class="nav-ico">✦</span><span>奇异图室</span><small>Rooms</small></a>
         <a href="#/curiosities" data-nav="curiosities"><span class="nav-ico">✧</span><span>奇趣图集</span><small>Curiosities</small></a>
         <a href="#/macro" data-nav="macro"><span class="nav-ico">≋</span><span>宏观指标</span><small>Macro</small></a>
-        <a href="#/valuation" data-nav="valuation"><span class="nav-ico">ƒ</span><span>估值工具</span><small>Valuation</small></a>
-        <a href="#/portfolio" data-nav="portfolio"><span class="nav-ico">◔</span><span>组合实验室</span><small>Portfolio</small></a>
+        <a href="#/valuation" data-nav="valuation"><span class="nav-ico">ƒ</span><span>估值测算</span><small>Valuation</small></a>
+        <a href="#/portfolio" data-nav="portfolio"><span class="nav-ico">◔</span><span>组合测算</span><small>Portfolio</small></a>
         <a href="#/sources" data-nav="sources"><span class="nav-ico">◎</span><span>数据来源</span><small>Data</small></a>
         <a href="#/about" data-nav="about"><span class="nav-ico">ⓘ</span><span>关于终端</span><small>About</small></a>
       </nav>
@@ -94,7 +102,7 @@
         <span class="term-footer-mascot"><img src="brand-mascot-96.webp" srcset="brand-mascot-96.webp 96w, brand-mascot-192.webp 192w" sizes="20px" width="20" height="20" alt="" loading="lazy" decoding="async" /></span>
         <strong>巫妖投资 51invest.com</strong>
       </a>
-      <p class="term-footer-note">仅供学习研究参考，不构成投资、法律、税务或会计建议；据此决策风险自担。</p>
+      <p class="term-footer-note">免费学习资料，非金融机构；不提供金融产品，不构成专业建议；风险自担。</p>
       <span class="term-footer-license">除另有标注外，内容 CC BY 4.0（可免费商用）· 代码 MIT</span>
       <nav class="term-footer-links" aria-label="信任与法务">
         <a href="https://51invest.com/sources/">来源台账</a>
@@ -142,14 +150,17 @@
         <div><kbd>/source &lt;关键词&gt;</kbd><span>数据与来源清单筛选，如 <code>/source imf</code></span></div>
         <div><kbd>/dataset &lt;id&gt;</kbd><span>数据画板打开指标，如 <code>/dataset imf-weo-inflation</code></span></div>
         <div><kbd>/curiosities [关键词]</kbd><span>奇趣图集，可带搜索词</span></div>
+        <div><kbd>/pin</kbd><span><strong>固定当前视图</strong>到工作区标签（最多 8 个）</span></div>
+        <div><kbd>/i &lt;id&gt;</kbd><span>打开指标整页，如 <code>/i us-10y</code>；页面可复制链接与导出 CSV</span></div>
+        <div><kbd>/reset prefs</kbd><span>清除本机显示偏好，回到默认视图</span></div>
         <div><kbd>/help</kbd><span>打开本帮助</span></div>
       </div>
-      <p class="muted" style="font-size:11px;margin:14px 0 0">提示：也可点击顶栏“/ 命令”或搜索框右侧的 ? 按钮。每个视图的筛选与选择都会写入地址栏，复制链接即可分享同一视图。</p>
+      <p class="muted" style="font-size:11px;margin:14px 0 0">提示：也可点击顶栏“/ 命令”或搜索框右侧的 ? 按钮。顶栏「＋ 固定」把当前视图钉成工作区标签，刷新后仍在；显示偏好、观察清单、标签与最近查看只保存在本机浏览器。每个视图的筛选与选择都会写入地址栏，复制链接即可分享同一视图。</p>
     </div>
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <script type="module" src="app.js?v=20261231f"></script>
+  <script type="module" src="app.js?v=20270101c"></script>
 </body>
 </html>
 

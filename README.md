@@ -1,45 +1,96 @@
-# 51invest Terminal Lab (private test)
+# 观澜终端 Guanlan Terminal（公开测试版）
 
-Standalone experimental prototype for a 51invest "Data Curiosity Terminal": data studio (interactive chart builder), macro + everyday-life dashboard, DCF educational calculator, bond calculator and portfolio risk lab. **Not linked from 51invest.com; noindex + robots disallow; not investment advice.**
+51invest 的公开测试版研究台：**纯静态、零运行时依赖、无登录、无后端、无运行时 AI** 的单页应用（原生 JS + hash 路由），与九个 51invest 站点共用同一批快照、来源台账与设计系统。
 
-## Files
+- 线上地址：https://terminal.51invest.com/ （GitHub Pages + 自定义域名 HTTPS；仓库 `51invest/terminal`；`core/` 只保留本地，永不上传）
+- 定位：宏观周期、世界切片、奇趣对照与教育性测算；**快照制、非实时行情、不构成投资建议**
+- 双语：中文默认 / English（`tw-lang`），明暗双主题（`tw-theme`），红涨绿跌 / 绿涨红跌
 
-- `index.html`, `styles.css`, `app.js` — static single-page app, no runtime dependency or build step.
-- `data/catalog.json` — compact first-screen catalog (1,552 indicators metadata + sparkline + precomputed 1Y change, 557,074 bytes; source dictionary deduplicated). Boot loads only this file.
-- `data/series/*.json` — 21 lazy shards (max 708 KB each) fetched on demand when a view/indicator needs full series; `data/macro.json` (9,989 KB) remains only as the build-time merge and compatibility copy.
-- `data/rooms.json` — 31 precomputed visual theme rooms shared with the charts site (`#/rooms`, `#/room/<slug>`, `#/duel`).
-- `data/curiosity-index.json` + `data/curiosity-cards/part-*.json` — 347 curiosity pairs split into 15 × 24-card chunks with the matching research note attached; `#/curiosities` loads only the index and the first 24 cards (plus only the series shards those pairs need), supports grade filter/search and progressive "显示更多", and shows research note details (hypothesis, alignment, rolling windows, conclusion, counterexamples, reproducibility) inline.
-- `scripts/build-macro.mjs` / `scripts/build-catalog.mjs` / `scripts/build-curiosity-shards.mjs` — rebuild `macro.json`, catalog + series shards, and curiosity index + card chunks from observatory snapshots.
-- `scripts/smoke.mjs` — Playwright smoke test with catalog/shard/spec assertions (catalog 1552, 21 shards, ≤600KB/≤800KB, no macro.json on boot, first screen <1.5s, rooms 31, room/duel SVG, explore/modal/portfolio).
+## 数据底座（2026-12-31 快照，R101 口径）
 
-## Feature highlights (2026-12-29 R62)
+| 项 | 数值 |
+| --- | --- |
+| 快照 | `2026-12-31`（抓取 2026-12-31T10:13:27Z；4 期本地手动批次合并：2026-12-22 29 项 / 2026-12-29 +1,483 项 / 2026-12-30 +68 项 / 2026-12-31 +79 项） |
+| 规模 | 96 个已清权来源 · 1,580 项指标 · 6,082 条系列 · 457,674 个数据点 |
+| 频率分布 | 日度 26 · 周度 9 · 月度 147 · 季度 10 · 年度 1,388 |
+| 最新观测日 | 最早 2009 · 中位 2025 · 最晚 2026-12-30（不含预测年份） |
+| 首屏目录 | `data/catalog.json`（schema `terminal-catalog/v4`，567,518 bytes，≤600 KB 上限） |
+| 懒加载分片 | `data/series/*.json` 共 22 个，最大 705 KB（≤800 KB 上限） |
+| 其他 | `data/rooms.json` 36 个图室；`data/curiosity-index.json` + `data/curiosity-cards/part-*.json` 357 组奇趣（15 × 24 卡） |
 
-- **数据画板 2.0 / Data Studio (`#/explore`)**: pick any of 1,552 datasets, time range（ALL / 30Y / 20Y / 10Y / 5Y）, color palette (vivid/ocean/sunset/forest) and chart type（line / area / bar）；toggle individual country series with chips（at least one kept）；one-click presets；state is mirrored into the URL hash；export CSV or copy share link；shows latest value, date, observations, method, limits and source link.
-- **Multi-series charts**: World Bank datasets compare World / China / India / US / EU in 4–5 colors; 1,552 datasets across market/real/global + population/society/health/education/environment/daily-life groups.
-- **奇异图室 / Visual Rooms (`#/rooms`, `#/room/<slug>`, `#/duel`)**: 31 theme rooms with precomputed SVG gallery cards shared with charts: 百人地球、国家轨迹星图、数据星图、经济回声壁、世界山脊、地球日历、四象限世界观、时间螺旋、冠军更替赛、国家对决卡、世界调色盘、反例博物馆、数据织锦、断点雷达、三元世界、时间胶囊、招聘体温计、高频脉搏、高温与雨城、债务山、工时与储蓄的世纪、储蓄过山车、2100 人潮、正规与非正规、两百年的收入赛跑、幸福与收入、体重与议会、世界咽喉要道、注意力温度计、英国房价脉搏、气候与粮仓。
-- **No company data**: the former 30-company SEC module and company comparison view were removed in R62; the lab focuses only on macro, everyday-life, resource/environment and curiosity data.
-- **Colorful cards & palette**: 14-color chart palette in both dark and light themes; cards carry per-dataset accent colors.
-- **Merged snapshots**: old 2026-12-22 series keep their own snapshot id; new 2026-12-29 WDI series are appended without relabeling old data.
+> 口径说明：新鲜度统计只做日期字符串比较与计数，不改任何数值；Terminal 的 `freshness` 与 charts 站 `/method/`、`/ledger/` 及 `sourceLedger.generated.json` 来自同一套原始快照计算，数字一致。
 
-- **主题图集**：`#/world` 世界切片（1,535 项指标按 12 个主题 + 7 个领域 + 频率 + 搜索筛选，48 项/页加载更多，多国 SVG 走势图卡）；`#/pairing` 多主题对比（分类 + 搜索多选主题，最多 10 项同图归一化叠加；5 组 6 项主题组合一键带入）；`#/curiosities` 奇趣图集（347 组）；`#/rooms` 中文主题奇异图室；所有对照均以 SVG 图卡/走势图呈现，无表格对比。
+## 目录
 
-## Local preview
+- `index.html`、`styles.css`、`app.js` — 单页应用本体（无构建步骤；静态资源以 `?v=20270101c` 版本串刷新缓存）
+- `data/` — 构建产物（`macro.json` 仅作构建合并与兼容副本，首屏不加载）
+- `scripts/build-macro.mjs` — 合并 `content/economic-data-observatory/data/snapshots/*` 四期快照 → `data/macro.json`（含 `freshness` 块）
+- `scripts/build-catalog.mjs` — 生成 `data/catalog.json`、`data/series/*.json` 与分片清单；`freshness` 直接复用 macro 口径
+- `scripts/build-curiosity-shards.mjs` — 生成奇趣索引与卡片分片
+- `scripts/serve-static.mjs` — 本地静态服务器（测试用）
+- `scripts/smoke.mjs` — Playwright 冒烟测试（catalog/分片/首屏 <1.5s/不加载 macro/图室/数据画板/多标签/指标深链/本地偏好等）
+- `README.md` — 本文件
+
+## 功能亮点
+
+### R101–R104（2027-01-01）
+
+- **数据有多新（`#/sources`）**：快照日 / 抓取时间 / 96 源 / 1,580 指标 / 频率分布 / 最新观测日范围 / 四期快照时间线；文案明确“快照制、非实时、本地手动批次更新”。顶栏 `#snapshotPill` 改为链接到 `#/sources` 并写“非实时”。各数据视图页头统一 `as-of` 徽标（`快照 2026-12-31 · 非实时`）；`#/about` 改为动态生成不再写死日期。
+- **工作区多标签（`#wsBar` / `tw-tabs`）**：顶栏「＋ 固定」（`#pinCurrent`）或 `/pin` 把当前视图钉成标签；标签可切换、关闭，最多 8 个，刷新后仍在；移动端横向滚动。标签条只在有标签时显示，无标签时给一行提示。
+- **指标整页深链 `#/i/<id>`（兼容 `#/indicator/<id>`）**：1,580 项指标各有可分享 URL 与独立标题；整页含图表、时间区间按钮、统计、口径/怎么读/局限/许可、同来源指标 chips、`复制链接`、`导出 CSV`、`到图表站看完整口径与数据表 ↗`；无效 id 回落 `#/overview`；弹窗保留并加「在新页面打开」。
+- **本地偏好 `tw-prefs`**：数据画板（range/palette/type）、多主题对比（ids/cat）、世界切片（group/freq/theme）、奇趣（grade）自动记忆；优先级 **URL 参数 > localStorage > 默认值**；`/reset prefs` 一键清除。
+- **命令面板升级（Ctrl+K / `/`）**：支持按指标 id、来源搜索；空查询时列出「最近查看（`tw-recent`）+ 工具」；修复面板关闭后再打开搜索为空的问题。
+- **动态 `document.title`**：按路由与当前指标更新浏览器标题（中英双语）。
+- **英文模式**：指标整页标题、单位、来源、方法、怎么读/局限、许可在 EN 下使用对应英文字段；新增界面文案全部走 `L(zh,en)` 或 `EN_TEXT`。
+
+### 既有能力
+
+- **数据画板 `#/explore`**：任选 1,580 项指标，区间（1Y/3Y/5Y/10Y/30Y/ALL 等按频率适配）、配色（vivid/ocean/sunset/forest）、图型（line/area/bar）、国家序列 chips 开关、预设、CSV 导出、分享链接。
+- **世界切片 `#/world`**：按主题 / 领域 / 频率 / 搜索筛选指标卡（多国迷你走势）。
+- **多主题对比 `#/pairing`**：分类 + 搜索多选指标，最多 10 项同图归一化叠加，一键主题组合。
+- **奇趣图集 `#/curiosities`**：357 组跨领域配对，分级筛选、渐进加载、研究笔记（假设、对齐、滚动窗口、结论、反例、可复现）。
+- **奇异图室 `#/rooms`、`#/room/<slug>`、`#/duel`**：36 个主题图室 SVG 图卡与国家对决。
+- **测算工具**：估值测算 `#/valuation`、债券计算、组合测算 `#/portfolio`（教育用途，附假设与边界）。
+- **观察清单**：`tw-watch`（仅本机浏览器），顶栏星标加入/移除，总览与数据页可查看。
+- **无公司微观数据**：定位宏观、生活、历史与奇趣；不含个股/行情/推荐。
+
+## 本机存储（localStorage，均不上报）
+
+| 键 | 内容 |
+| --- | --- |
+| `tw-watch` | 观察清单（指标 / 主题 / 图室 / 对比等） |
+| `tw-tabs` | 工作区标签 `{v:1, items:[{id, hash, label, sub, createdAt}]}`，≤8 |
+| `tw-prefs` | 显示偏好（扁平键：exploreRange, explorePalette, exploreType, pairingIds, pairingCat, worldGroup, worldFreq, worldTheme, curiosityGrade） |
+| `tw-recent` | 最近查看 ≤12 条 `{type, id, label, hash, ts}` |
+| `tw-cmd-history` | 命令历史 |
+| `tw-theme` / `tw-lang` | 明暗主题 / 语言 |
+
+## 常用命令（`/` 或 Ctrl+K）
+
+`/pin` 固定当前视图为标签 · `/i <id>` 打开指标整页 · `/reset prefs` 清除显示偏好 · `/dataset <id>` · `/source <关键词>` · `/curiosities [关键词]` · `/help` 等（应用内 `?` 可看完整快捷键）。
+
+## 本地预览与测试
 
 ```powershell
 cd C:\Users\chenhua\Desktop\51invest\core\.scratch\terminal
 python -m http.server 4173
-# open http://localhost:4173/
+# 打开 http://localhost:4173/
+
+# Playwright 测试（需要系统 Node 24+ 与 core/node_modules）
+$env:Path = "C:\Program Files\nodejs;" + $env:Path
+$env:NODE_PATH = "C:\Users\chenhua\Desktop\51invest\core\node_modules"
+node scripts/smoke.mjs
+node ..\test-terminal-en.mjs
+node ..\test-terminal-r104.mjs
 ```
 
-## Test deployment
+## 构建数据（来自内容仓快照）
 
-- Repository: `51invest/terminal` (public repo required for GitHub Pages on the free plan; unlisted, noindex/robots-disallow, no analytics, no links from main site).
-- URL: `https://terminal.51invest.com/` (custom domain via GitHub Pages; Cloudflare wildcard DNS already points `*.51invest.com` to GitHub Pages).
-- Data caveats: macro/theme values are static snapshots (2026-12-22 + 2026-12-29, merged by indicator id). See the in-app "数据与来源" page.
+```powershell
+cd C:\Users\chenhua\Desktop\51invest\core\.scratch\terminal
+node scripts/build-macro.mjs
+node scripts/build-catalog.mjs
+node scripts/build-curiosity-shards.mjs
+```
 
-
-
-
-
-
-
+数据唯一真源在 `content/economic-data-observatory/data/snapshots/`（CC BY 4.0；第三方系列按各自条款）。更新快照后需依次重建内容仓台账（`build-master-ledger.mjs`）、charts 站（`npm run build:charts` → 镜像 `sites/charts`）与 Terminal 数据，并递增 `index.html` 版本串后提交推送 `51invest/terminal`。

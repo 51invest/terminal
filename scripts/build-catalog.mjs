@@ -57,7 +57,8 @@ function calcStats(ind) {
   if (!base && pts.length > 1) base = pts[0];
   const changeAbs = base ? latest[1] - base[1] : null;
   const changePct = base && base[1] !== 0 ? (latest[1] - base[1]) / Math.abs(base[1]) * 100 : null;
-  const spark = pts.slice(-10).map((p) => Number(p[1]));
+  // 7 points keep the first-screen catalog under 600,000 bytes at 1,755 indicators (R114).
+  const spark = pts.slice(-7).map((p) => Number(p[1]));
   return { latestDate: latest[0], latestVal: latest[1], changeAbs, changePct, spark };
 }
 

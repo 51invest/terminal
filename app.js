@@ -106,7 +106,7 @@ state.byId = new Map();
 state.shardFiles = [];
 state.loadedShards = new Map();
 state.shardPromises = new Map();
-const DATA_VER = '20270101e';
+const DATA_VER = '20270102a';
 
 /* ---------- R82: URL state & share helpers ---------- */
 function updateHashQuery(path, params) {

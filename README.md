@@ -37,7 +37,7 @@
 
 - **数据有多新（`#/sources`）**：快照日 / 抓取时间 / 117 源 / 1,643 指标 / 频率分布 / 最新观测日范围 / 五期快照时间线；文案明确“快照制、非实时、本地手动批次更新”。顶栏 `#snapshotPill` 改为链接到 `#/sources` 并写“非实时”。各数据视图页头统一 `as-of` 徽标（`快照 2027-01-01 · 非实时`）；`#/about` 改为动态生成不再写死日期。
 - **工作区多标签（`#wsBar` / `tw-tabs`）**：顶栏「＋ 固定」（`#pinCurrent`）或 `/pin` 把当前视图钉成标签；标签可切换、关闭，最多 8 个，刷新后仍在；移动端横向滚动。标签条只在有标签时显示，无标签时给一行提示。
-- **指标整页深链 `#/i/<id>`（兼容 `#/indicator/<id>`）**：1,603 项指标各有可分享 URL 与独立标题；整页含图表、时间区间按钮、统计、口径/怎么读/局限/许可、同来源指标 chips、`复制链接`、`导出 CSV`、`到图表站看完整口径与数据表 ↗`；无效 id 回落 `#/overview`；弹窗保留并加「在新页面打开」。
+- **指标整页深链 `#/i/<id>`（兼容 `#/indicator/<id>`）**：1,643 项指标各有可分享 URL 与独立标题；整页含图表、时间区间按钮、统计、口径/怎么读/局限/许可、同来源指标 chips、`复制链接`、`导出 CSV`、`到图表站看完整口径与数据表 ↗`；无效 id 回落 `#/overview`；弹窗保留并加「在新页面打开」。
 - **本地偏好 `tw-prefs`**：数据画板（range/palette/type）、多主题对比（ids/cat）、世界切片（group/freq/theme）、奇趣（grade）自动记忆；优先级 **URL 参数 > localStorage > 默认值**；`/reset prefs` 一键清除。
 - **命令面板升级（Ctrl+K / `/`）**：支持按指标 id、来源搜索；空查询时列出「最近查看（`tw-recent`）+ 工具」；修复面板关闭后再打开搜索为空的问题。
 - **动态 `document.title`**：按路由与当前指标更新浏览器标题（中英双语）。
@@ -79,11 +79,11 @@
 
 ### 既有能力
 
-- **数据画板 `#/explore`**：任选 1,603 项指标，区间（1Y/3Y/5Y/10Y/30Y/ALL 等按频率适配）、配色（vivid/ocean/sunset/forest）、图型（line/area/bar）、国家序列 chips 开关、预设、CSV 导出、分享链接。
+- **数据画板 `#/explore`**：任选 1,643 项指标，区间（1Y/3Y/5Y/10Y/30Y/ALL 等按频率适配）、配色（vivid/ocean/sunset/forest）、图型（line/area/bar）、国家序列 chips 开关、预设、CSV 导出、分享链接。
 - **世界切片 `#/world`**：按主题 / 领域 / 频率 / 搜索筛选指标卡（多国迷你走势）。
 - **多主题对比 `#/pairing`**：分类 + 搜索多选指标，最多 10 项同图归一化叠加，一键主题组合。
-- **奇趣图集 `#/curiosities`**：370 组跨领域配对，分级筛选、渐进加载、研究笔记（假设、对齐、滚动窗口、结论、反例、可复现）。
-- **奇异图室 `#/rooms`、`#/room/<slug>`、`#/duel`**：51 个主题图室 SVG 图卡与国家对决。
+- **奇趣图集 `#/curiosities`**：402 组跨领域配对，分级筛选、渐进加载、研究笔记（假设、对齐、滚动窗口、结论、反例、可复现）。
+- **奇异图室 `#/rooms`、`#/room/<slug>`、`#/duel`**：62 个主题图室 SVG 图卡与国家对决。
 - **测算工具**：估值测算 `#/valuation`、债券计算、组合测算 `#/portfolio`（教育用途，附假设与边界）。
 - **观察清单**：`tw-watch`（仅本机浏览器），顶栏星标加入/移除，总览与数据页可查看。
 - **无公司微观数据**：定位宏观、生活、历史与奇趣；不含个股/行情/推荐。
@@ -106,22 +106,22 @@
 ## 本地预览与测试
 
 ```powershell
-cd C:\Users\chenhua\Desktop\51invest\core\.scratch\terminal
-python -m http.server 4173
+cd C:\Users\chenhua\Desktop\51invest\terminal
+node scripts/serve-static.mjs . 4173
 # 打开 http://localhost:4173/
 
 # Playwright 测试（需要系统 Node 24+ 与 core/node_modules）
 $env:Path = "C:\Program Files\nodejs;" + $env:Path
 $env:NODE_PATH = "C:\Users\chenhua\Desktop\51invest\core\node_modules"
 node scripts/smoke.mjs
-node ..\test-terminal-en.mjs
-node ..\test-terminal-r104.mjs
+node ..\core\scripts\test-terminal-en.mjs
+node ..\core\scripts\test-terminal-r104.mjs
 ```
 
 ## 构建数据（来自内容仓快照）
 
 ```powershell
-cd C:\Users\chenhua\Desktop\51invest\core\.scratch\terminal
+cd C:\Users\chenhua\Desktop\51invest\terminal
 node scripts/build-macro.mjs
 node scripts/build-catalog.mjs
 node scripts/build-curiosity-shards.mjs
